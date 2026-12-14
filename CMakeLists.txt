@@ -81,6 +81,14 @@ add_executable(tst_library_integration tests/integration/tst_library_integration
 target_link_libraries(tst_library_integration PRIVATE library_core Qt6::Test)
 add_test(NAME library_integration COMMAND tst_library_integration)
 
+add_executable(tst_demo_catalog tests/integration/tst_demo_catalog.cpp resources.qrc)
+target_link_libraries(tst_demo_catalog PRIVATE library_core Qt6::Test)
+add_test(NAME demo_catalog COMMAND tst_demo_catalog)
+
+add_executable(tst_circulation_rollback tests/circulation/tst_circulation_rollback.cpp resources.qrc)
+target_link_libraries(tst_circulation_rollback PRIVATE library_core Qt6::Test)
+add_test(NAME circulation_rollback COMMAND tst_circulation_rollback)
+
 foreach(test_name catalog_service catalog_ui accounts library_integration)
     set_tests_properties(${test_name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endforeach()
