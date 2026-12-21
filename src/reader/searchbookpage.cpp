@@ -1,12 +1,12 @@
 ﻿#include "searchbookpage.h"
 
 #include "readerservice.h"
+#include "uinotifier.h"
 
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
-#include <QMessageBox>
 #include <QPushButton>
 #include <QSortFilterProxyModel>
 #include <QTableView>
@@ -174,7 +174,7 @@ void SearchBookPage::onBorrow()
         showStatus(QStringLiteral("借阅成功：《%1》").arg(title));
     } else {
         showStatus(result.message);
-        QMessageBox::warning(this, QStringLiteral("借阅失败"), result.message);
+        readerui::reportFailure(this, QStringLiteral("借阅失败"), result.message);
     }
 }
 

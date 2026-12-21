@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.21)
+﻿cmake_minimum_required(VERSION 3.21)
 
 project(QtLibraryManagement LANGUAGES CXX)
 
@@ -53,6 +53,7 @@ add_library(library_core STATIC
     src/reader/loantablemodel.cpp
     src/reader/myloanspage.cpp
     src/reader/searchbookpage.cpp
+    src/reader/uinotifier.cpp
 )
 target_link_libraries(library_core PUBLIC accounts_core catalog_core)
 
@@ -82,6 +83,10 @@ add_executable(tst_library_integration tests/integration/tst_library_integration
 target_link_libraries(tst_library_integration PRIVATE library_core Qt6::Test)
 add_test(NAME library_integration COMMAND tst_library_integration)
 
+add_executable(tst_reader tests/tst_reader.cpp resources.qrc)
+target_link_libraries(tst_reader PRIVATE library_core Qt6::Test)
+add_test(NAME reader COMMAND tst_reader)
+
 add_executable(tst_demo_catalog tests/integration/tst_demo_catalog.cpp resources.qrc)
 target_link_libraries(tst_demo_catalog PRIVATE library_core Qt6::Test)
 add_test(NAME demo_catalog COMMAND tst_demo_catalog)
@@ -90,7 +95,7 @@ add_executable(tst_circulation_rollback tests/circulation/tst_circulation_rollba
 target_link_libraries(tst_circulation_rollback PRIVATE library_core Qt6::Test)
 add_test(NAME circulation_rollback COMMAND tst_circulation_rollback)
 
-foreach(test_name catalog_service catalog_ui accounts library_integration)
+foreach(test_name catalog_service catalog_ui accounts library_integration reader demo_catalog circulation_rollback)
     set_tests_properties(${test_name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endforeach()
 

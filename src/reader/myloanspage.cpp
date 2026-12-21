@@ -1,12 +1,12 @@
 ﻿#include "myloanspage.h"
 
 #include "readerservice.h"
+#include "uinotifier.h"
 
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
-#include <QMessageBox>
 #include <QPushButton>
 #include <QSortFilterProxyModel>
 #include <QTableView>
@@ -181,7 +181,7 @@ void MyLoansPage::onReturn()
         showStatus(QStringLiteral("归还成功：《%1》").arg(title));
     } else {
         showStatus(result.message);
-        QMessageBox::warning(this, QStringLiteral("归还失败"), result.message);
+        readerui::reportFailure(this, QStringLiteral("归还失败"), result.message);
     }
 }
 

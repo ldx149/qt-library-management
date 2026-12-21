@@ -1,4 +1,4 @@
-# Qt 图书馆管理系统
+﻿# Qt 图书馆管理系统
 
 软件工程初级实训课程项目。四人协作完成一个 Windows 桌面程序，覆盖图书管理、读者查询、借书和还书。
 
@@ -16,7 +16,7 @@
 ## 当前进度
 
 - 1 号：图书列表、搜索、新增、编辑、下架和全馆借阅记录页，22 个自动化用例通过。接口见 [interface-catalog.md](docs/interface-catalog.md)。
-- 2 号：读者查书、借阅、归还和我的借阅页面。
+- 2 号：读者查书、借阅、归还和我的借阅页面；`tests/tst_reader.cpp` 17 个用例覆盖中英文检索、无库存、重复借还、越权归还、读者间隔离与两页刷新。接口见 [interface-reader.md](docs/interface-reader.md)，测试记录见 [test-report-2.md](docs/test-report-2.md)。
 - 3 号：SQLite 建表脚本、演示数据、借还事务和借阅记录查询。见 [数据库与借阅接口](docs/database-contract.md)。
 - 4 号：登录、PBKDF2-SHA256 密码哈希、角色分流、管理员读者管理、SQLite 账号仓储适配和账号测试。
 
