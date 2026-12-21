@@ -1,8 +1,10 @@
-#include "catalog/admin_catalog_page.h"
+﻿#include "catalog/admin_catalog_page.h"
 #include "catalog/admin_loan_page.h"
+#include "catalog/book_dialog.h"
 #include "catalog/book_service.h"
 #include "common/session.h"
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QDir>
 #include <QFile>
@@ -13,13 +15,44 @@
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QTableWidget>
+#include <QTimer>
 #include <QtTest>
 
 #ifndef CATALOG_SCHEMA_FILE
-#error "CATALOG_SCHEMA_FILE must point to tests/fixtures/schema_contract.sql"
+#error "CATALOG_SCHEMA_FILE must point to db/schema.sql"
+#endif
+#ifndef CATALOG_DEMO_DATA_FILE
+#error "CATALOG_DEMO_DATA_FILE must point to db/demo-data.sql"
 #endif
 
 namespace {
+
+// 按分号切分建表脚本，跳过注释，并保持 CREATE TRIGGER ... BEGIN ... END; 的完整性。
+QStringList splitSqlStatements(const QString &script)
+{
+    QStringList statements;
+    QString current;
+    bool inTrigger = false;
+    for (const QString &line : script.split(QLatin1Char('\n'))) {
+        const QString trimmed = line.trimmed();
+        if (trimmed.isEmpty() || trimmed.startsWith(QLatin1String("--")))
+            continue;
+        current += line + QLatin1Char('\n');
+        if (trimmed.startsWith(QLatin1String("CREATE TRIGGER"), Qt::CaseInsensitive)) {
+            inTrigger = true;
+        } else if (inTrigger && trimmed.compare(QLatin1String("END;"), Qt::CaseInsensitive) == 0) {
+            inTrigger = false;
+            statements << current.trimmed();
+            current.clear();
+        } else if (!inTrigger && trimmed.endsWith(QLatin1Char(';'))) {
+            statements << current.trimmed();
+            current.clear();
+        }
+    }
+    if (!current.trimmed().isEmpty())
+        statements << current.trimmed();
+    return statements;
+}
 
 bool applySchema(QSqlDatabase db)
 {
@@ -27,19 +60,29 @@ bool applySchema(QSqlDatabase db)
     if (!schema.open(QIODevice::ReadOnly | QIODevice::Text))
         return false;
 
-    QString script;
-    for (const QString &line : QString::fromUtf8(schema.readAll()).split(QLatin1Char('\n'))) {
-        if (line.trimmed().startsWith(QLatin1String("--")))
-            continue;
-        script += line + QLatin1Char('\n');
-    }
-    for (const QString &statement : script.split(QLatin1Char(';'))) {
-        const QString trimmed = statement.trimmed();
-        if (trimmed.isEmpty())
-            continue;
+    const QStringList statements = splitSqlStatements(QString::fromUtf8(schema.readAll()));
+    for (const QString &statement : statements) {
         QSqlQuery query(db);
-        if (!query.exec(trimmed))
+        if (!query.exec(statement))
             return false;
+    }
+    return true;
+}
+
+// 执行 3 号维护的 db/demo-data.sql（千册双语演示库）。
+bool applyDemoData(QSqlDatabase db)
+{
+    QFile file(QStringLiteral(CATALOG_DEMO_DATA_FILE));
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        return false;
+
+    const QStringList statements = splitSqlStatements(QString::fromUtf8(file.readAll()));
+    for (const QString &statement : statements) {
+        QSqlQuery query(db);
+        if (!query.exec(statement)) {
+            qWarning() << "demo-data failed:" << query.lastError().text() << statement;
+            return false;
+        }
     }
     return true;
 }
@@ -76,6 +119,11 @@ private slots:
     void selectionDrivesButtons();
     void loanPageRendersRecords();
     void loanPageShowsFailureMessage();
+    void statsLabelReflectsFilters();
+    void thousandCopyDatasetShows68Kinds1000Copies();
+    void realDemoCatalogShowsThousandCopyStats();
+    void longTextExposesFullContentInTooltip();
+    void loanPageExposesFullContentInTooltip();
 
 private:
     QSqlDatabase openDatabase();
@@ -109,8 +157,8 @@ void TestCatalogUi::init()
         "('B-1003', '已下架书目', '匿名', 2, 2, 0)")));
     QVERIFY(seed.exec(QStringLiteral(
         "INSERT INTO loans (book_id, reader_id, borrowed_at, returned_at) VALUES "
-        "(1, 2, '2026-03-01T09:30:00', '2026-03-05T10:00:00'),"
-        "(2, 2, '2026-03-06T14:10:00', NULL)")));
+        "(1, 2, '2026-03-01T09:30:00Z', '2026-03-05T10:00:00Z'),"
+        "(2, 2, '2026-03-06T14:10:00Z', NULL)")));
 }
 
 void TestCatalogUi::cleanup()
@@ -242,14 +290,14 @@ void TestCatalogUi::loanPageRendersRecords()
     returned.bookTitle = QStringLiteral("算法导论");
     returned.readerId = 2;
     returned.readerName = QStringLiteral("张同学");
-    returned.borrowedAt = QStringLiteral("2026-03-01T09:30:00");
-    returned.returnedAt = QStringLiteral("2026-03-05T10:00:00");
+    returned.borrowedAt = QStringLiteral("2026-03-01T09:30:00Z");
+    returned.returnedAt = QStringLiteral("2026-03-05T10:00:00Z");
 
     LoanRecord open = returned;
     open.id = 2;
     open.bookCode = QStringLiteral("B-1002");
     open.bookTitle = QStringLiteral("深入理解计算机系统");
-    open.borrowedAt = QStringLiteral("2026-03-06T14:10:00");
+    open.borrowedAt = QStringLiteral("2026-03-06T14:10:00Z");
     open.returnedAt.clear();
 
     fake.result.loans = {returned, open};
@@ -288,6 +336,212 @@ void TestCatalogUi::loanPageShowsFailureMessage()
 
     QCOMPARE(table->rowCount(), 0);
     QCOMPARE(summary->text(), fake.result.message);
+}
+
+void TestCatalogUi::statsLabelReflectsFilters()
+{
+    CatalogService service(m_db);
+    UserSession admin;
+    admin.userId = 1;
+    admin.role = UserRole::Admin;
+
+    AdminCatalogPage page(&service, admin);
+    auto *stats = page.findChild<QLabel *>(QStringLiteral("statsLabel"));
+    auto *table = page.findChild<QTableWidget *>(QStringLiteral("bookTable"));
+    auto *toggle = page.findChild<QCheckBox *>(QStringLiteral("showInactiveCheck"));
+    auto *edit = page.findChild<QLineEdit *>(QStringLiteral("searchEdit"));
+    auto *search = page.findChild<QPushButton *>(QStringLiteral("searchButton"));
+    QVERIFY(stats && table && toggle && edit && search);
+
+    // 默认只统计在架书目：2 种、4 册（3 + 1）
+    QVERIFY2(stats->text().contains(QStringLiteral("2 种书目")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("4 册馆藏")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("受筛选影响")), qPrintable(stats->text()));
+
+    // 包含已下架书目：3 种、6 册（3 + 1 + 2），不受筛选影响
+    toggle->setChecked(true);
+    QVERIFY2(stats->text().contains(QStringLiteral("3 种书目")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("6 册馆藏")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("未受筛选影响")), qPrintable(stats->text()));
+
+    // 关键字筛选：只统计命中的 1 种、3 册
+    edit->setText(QStringLiteral("Cormen"));
+    search->click();
+    QVERIFY2(stats->text().contains(QStringLiteral("1 种书目")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("3 册馆藏")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("受筛选影响")), qPrintable(stats->text()));
+}
+
+void TestCatalogUi::thousandCopyDatasetShows68Kinds1000Copies()
+{
+    // 模拟 3 号的千册演示库：68 种，48 种各 15 册 + 20 种各 14 册 = 1,000 册，其中 3 种已下架。
+    QSqlQuery clear(m_db);
+    QVERIFY(clear.exec(QStringLiteral("DELETE FROM loans")));
+    QVERIFY(clear.exec(QStringLiteral("DELETE FROM books")));
+
+    QSqlQuery insert(m_db);
+    insert.prepare(QStringLiteral(
+        "INSERT INTO books (code, title, author, total_count, available_count, is_active) "
+        "VALUES (?, ?, ?, ?, ?, ?)"));
+    for (int i = 0; i < 68; ++i) {
+        const bool inactive = i >= 65;
+        const int total = i < 48 ? 15 : 14;
+        insert.addBindValue(QStringLiteral("K-%1").arg(i + 1));
+        insert.addBindValue(QStringLiteral("千册测试书 %1").arg(i + 1));
+        insert.addBindValue(QStringLiteral("测试作者"));
+        insert.addBindValue(total);
+        insert.addBindValue(total);
+        insert.addBindValue(inactive ? 0 : 1);
+        QVERIFY2(insert.exec(), qPrintable(insert.lastError().text()));
+    }
+
+    CatalogService service(m_db);
+    UserSession admin;
+    admin.userId = 1;
+    admin.role = UserRole::Admin;
+
+    AdminCatalogPage page(&service, admin);
+    auto *stats = page.findChild<QLabel *>(QStringLiteral("statsLabel"));
+    auto *toggle = page.findChild<QCheckBox *>(QStringLiteral("showInactiveCheck"));
+    QVERIFY(stats && toggle);
+
+    toggle->setChecked(true);
+    QVERIFY2(stats->text().contains(QStringLiteral("68 种书目")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("1,000 册馆藏")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("未受筛选影响")), qPrintable(stats->text()));
+}
+
+void TestCatalogUi::realDemoCatalogShowsThousandCopyStats()
+{
+    // 使用 3 号仓库中的正式 db/demo-data.sql（68 种 / 1,000 册，其中 DEMO-003 下架、占 1 册）。
+    QSqlQuery clear(m_db);
+    QVERIFY(clear.exec(QStringLiteral("DELETE FROM loans")));
+    QVERIFY(clear.exec(QStringLiteral("DELETE FROM books")));
+    QVERIFY(clear.exec(QStringLiteral("DELETE FROM users")));
+    QVERIFY2(applyDemoData(m_db), "加载 db/demo-data.sql 失败");
+
+    CatalogService service(m_db);
+    UserSession admin;
+    admin.userId = 1;
+    admin.role = UserRole::Admin;
+
+    AdminCatalogPage page(&service, admin);
+    auto *stats = page.findChild<QLabel *>(QStringLiteral("statsLabel"));
+    auto *table = page.findChild<QTableWidget *>(QStringLiteral("bookTable"));
+    auto *toggle = page.findChild<QCheckBox *>(QStringLiteral("showInactiveCheck"));
+    auto *edit = page.findChild<QLineEdit *>(QStringLiteral("searchEdit"));
+    auto *search = page.findChild<QPushButton *>(QStringLiteral("searchButton"));
+    QVERIFY(stats && table && toggle && edit && search);
+
+    // 默认：在架 67 种 / 999 册，排除下架的 DEMO-003（1 册），属筛选影响
+    QVERIFY2(stats->text().contains(QStringLiteral("在架书目（不含已下架）")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("67 种书目")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("999 册馆藏")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("统计受筛选影响")), qPrintable(stats->text()));
+    QCOMPARE(table->rowCount(), 67);
+
+    // 勾选“显示已下架”：68 种 / 1,000 册，统计不再受筛选影响
+    toggle->setChecked(true);
+    QVERIFY2(stats->text().contains(QStringLiteral("全馆（含已下架）")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("68 种书目")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("1,000 册馆藏")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("统计未受筛选影响")), qPrintable(stats->text()));
+    QCOMPARE(table->rowCount(), 68);
+
+    // 关键字筛选“金庸”：15 种 / 240 册（16 × 15）
+    edit->setText(QStringLiteral("金庸"));
+    search->click();
+    QCOMPARE(table->rowCount(), 15);
+    QVERIFY2(stats->text().contains(QStringLiteral("15 种书目")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("240 册馆藏")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("当前筛选结果（关键字）")), qPrintable(stats->text()));
+
+    // 真实双语长书名 / 作者 tooltip 可看完整内容
+    const int row = rowOfCode(table, QStringLiteral("JINYONG-001"));
+    QVERIFY(row >= 0);
+    QCOMPARE(table->item(row, 1)->toolTip(),
+             QStringLiteral("射雕英雄传（Legends of the Condor Heroes）"));
+    QVERIFY(table->item(row, 2)->toolTip().contains(QStringLiteral("金庸")));
+
+    // 清空关键字回到 68 种 / 1,000 册
+    edit->clear();
+    search->click();
+    QCOMPARE(table->rowCount(), 68);
+    QVERIFY2(stats->text().contains(QStringLiteral("68 种书目")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("1,000 册馆藏")), qPrintable(stats->text()));
+
+    // 取消“显示已下架”回到 67 种 / 999 册
+    toggle->setChecked(false);
+    QCOMPARE(table->rowCount(), 67);
+    QVERIFY2(stats->text().contains(QStringLiteral("67 种书目")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("999 册馆藏")), qPrintable(stats->text()));
+}
+
+void TestCatalogUi::longTextExposesFullContentInTooltip()
+{
+    const QString longTitle = QStringLiteral(
+        "A Very Long Book Title That Will Definitely Be Truncated In The Table Column: "
+        "深入理解计算机系统（原书第三版）程序的链接、加载与运行时库机制详解");
+    const QString longAuthor = QStringLiteral(
+        "Randal E. Bryant, David R. O'Hallaron, 龚奕利, 贺莲, 某位名字非常非常长的中文作者");
+
+    QSqlQuery insert(m_db);
+    insert.prepare(QStringLiteral(
+        "INSERT INTO books (code, title, author, total_count, available_count, is_active) "
+        "VALUES ('LONG-0001', ?, ?, 2, 2, 1)"));
+    insert.addBindValue(longTitle);
+    insert.addBindValue(longAuthor);
+    QVERIFY2(insert.exec(), qPrintable(insert.lastError().text()));
+
+    CatalogService service(m_db);
+    UserSession admin;
+    admin.userId = 1;
+    admin.role = UserRole::Admin;
+
+    AdminCatalogPage page(&service, admin);
+    auto *table = page.findChild<QTableWidget *>(QStringLiteral("bookTable"));
+    QVERIFY(table);
+
+    const int row = rowOfCode(table, QStringLiteral("LONG-0001"));
+    QVERIFY(row >= 0);
+    QCOMPARE(table->item(row, 1)->toolTip(), longTitle);
+    QCOMPARE(table->item(row, 2)->toolTip(), longAuthor);
+    QCOMPARE(table->item(row, 0)->toolTip(), QStringLiteral("LONG-0001"));
+
+    // 本用例只验证 tooltip 为完整内容以及单元格可用；不验证双击编辑行为。
+    QVERIFY(table->item(row, 1)->flags().testFlag(Qt::ItemIsEnabled));
+}
+
+void TestCatalogUi::loanPageExposesFullContentInTooltip()
+{
+    const QString longCode = QStringLiteral("VERY-LONG-BOOK-CODE-2026-0000000000000001");
+    const QString longTitle = QStringLiteral(
+        "An Extremely Long Borrowed Book Title用于验证借阅记录表格截断后仍可查看完整书名");
+
+    FakeLoanQuery fake;
+    LoanRecord loan;
+    loan.id = 42;
+    loan.bookId = 1;
+    loan.bookCode = longCode;
+    loan.bookTitle = longTitle;
+    loan.readerId = 2;
+    loan.readerName = QStringLiteral("张同学（学号 2026000000000000001）");
+    loan.borrowedAt = QStringLiteral("2026-03-01T09:30:00Z");
+    loan.returnedAt = QStringLiteral("2026-03-05T10:00:00Z");
+    fake.result.loans = {loan};
+
+    UserSession admin;
+    admin.userId = 1;
+    admin.role = UserRole::Admin;
+
+    AdminLoanPage page(&fake, admin);
+    auto *table = page.findChild<QTableWidget *>(QStringLiteral("loanTable"));
+    QVERIFY(table);
+    QCOMPARE(table->rowCount(), 1);
+    QVERIFY(table->item(0, 1)->toolTip().contains(longCode));
+    QCOMPARE(table->item(0, 2)->toolTip(), QStringLiteral("书名：%1").arg(longTitle));
+    QVERIFY(table->item(0, 3)->toolTip().contains(QStringLiteral("2026000000000000001")));
+    QVERIFY(table->item(0, 0)->toolTip().contains(QStringLiteral("42")));
 }
 
 QTEST_MAIN(TestCatalogUi)

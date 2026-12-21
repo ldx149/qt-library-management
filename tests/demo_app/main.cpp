@@ -11,6 +11,7 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QCheckBox>
 #include <QDir>
 #include <QFile>
 #include <QFont>
@@ -24,10 +25,37 @@
 #include <QVariant>
 
 #ifndef CATALOG_SCHEMA_FILE
-#error "CATALOG_SCHEMA_FILE must point to tests/fixtures/schema_contract.sql"
+#error "CATALOG_SCHEMA_FILE must point to db/schema.sql"
 #endif
 
 namespace {
+
+// 按分号切分建表脚本，跳过注释，并保持 CREATE TRIGGER ... BEGIN ... END; 的完整性。
+QStringList splitSqlStatements(const QString &script)
+{
+    QStringList statements;
+    QString current;
+    bool inTrigger = false;
+    for (const QString &line : script.split(QLatin1Char('\n'))) {
+        const QString trimmed = line.trimmed();
+        if (trimmed.isEmpty() || trimmed.startsWith(QLatin1String("--")))
+            continue;
+        current += line + QLatin1Char('\n');
+        if (trimmed.startsWith(QLatin1String("CREATE TRIGGER"), Qt::CaseInsensitive)) {
+            inTrigger = true;
+        } else if (inTrigger && trimmed.compare(QLatin1String("END;"), Qt::CaseInsensitive) == 0) {
+            inTrigger = false;
+            statements << current.trimmed();
+            current.clear();
+        } else if (!inTrigger && trimmed.endsWith(QLatin1Char(';'))) {
+            statements << current.trimmed();
+            current.clear();
+        }
+    }
+    if (!current.trimmed().isEmpty())
+        statements << current.trimmed();
+    return statements;
+}
 
 bool applySchema(QSqlDatabase db)
 {
@@ -37,18 +65,10 @@ bool applySchema(QSqlDatabase db)
         return false;
     }
 
-    QString script;
-    for (const QString &line : QString::fromUtf8(schema.readAll()).split(QLatin1Char('\n'))) {
-        if (line.trimmed().startsWith(QLatin1String("--")))
-            continue;
-        script += line + QLatin1Char('\n');
-    }
-    for (const QString &statement : script.split(QLatin1Char(';'))) {
-        const QString trimmed = statement.trimmed();
-        if (trimmed.isEmpty())
-            continue;
+    const QStringList statements = splitSqlStatements(QString::fromUtf8(schema.readAll()));
+    for (const QString &statement : statements) {
         QSqlQuery query(db);
-        if (!query.exec(trimmed)) {
+        if (!query.exec(statement)) {
             qWarning("建表失败: %s", qPrintable(query.lastError().text()));
             return false;
         }
@@ -71,11 +91,11 @@ bool seedDemoData(QSqlDatabase db)
                        "('B-1005', '人月神话', 'Frederick P. Brooks', 2, 2, 1),"
                        "('B-1006', '设计模式', 'Erich Gamma', 1, 0, 0)"),
         QStringLiteral("INSERT INTO loans (book_id, reader_id, borrowed_at, returned_at) VALUES "
-                       "(1, 2, '2026-03-02T09:30:00', '2026-03-09T10:05:00'),"
-                       "(2, 2, '2026-03-06T14:10:00', NULL),"
-                       "(4, 3, '2026-03-08T16:40:00', NULL),"
-                       "(6, 3, '2026-02-20T10:00:00', '2026-03-01T09:00:00'),"
-                       "(1, 3, '2026-03-10T11:20:00', '2026-03-12T15:00:00')"),
+                       "(1, 2, '2026-03-02T09:30:00Z', '2026-03-09T10:05:00Z'),"
+                       "(2, 2, '2026-03-06T14:10:00Z', NULL),"
+                       "(4, 3, '2026-03-08T16:40:00Z', NULL),"
+                       "(6, 3, '2026-02-20T10:00:00Z', '2026-03-01T09:00:00Z'),"
+                       "(1, 3, '2026-03-10T11:20:00Z', '2026-03-12T15:00:00Z')"),
     };
 
     for (const QString &sql : statements) {
@@ -162,8 +182,15 @@ int main(int argc, char *argv[])
     const QCommandLineOption tabOption(QStringLiteral("tab"),
                                        QStringLiteral("启动时显示的页签：0 图书管理，1 借阅记录"),
                                        QStringLiteral("index"));
+    const QCommandLineOption demoDataOption(QStringLiteral("demo-data"),
+                                            QStringLiteral("使用指定的演示数据 SQL（例如 db/demo-data.sql）"),
+                                            QStringLiteral("path"));
+    const QCommandLineOption showInactiveOption(QStringLiteral("show-inactive"),
+                                                QStringLiteral("启动时勾选“显示已下架”"));
     parser.addOption(screenshotOption);
     parser.addOption(tabOption);
+    parser.addOption(demoDataOption);
+    parser.addOption(showInactiveOption);
     parser.process(app);
 
     const QString workBase = QDir::currentPath() + QStringLiteral("/.test-work");
@@ -182,8 +209,26 @@ int main(int argc, char *argv[])
     QSqlQuery pragma(db);
     pragma.exec(QStringLiteral("PRAGMA foreign_keys = ON"));
 
-    if (!applySchema(db) || !seedDemoData(db))
+    if (!applySchema(db))
         return 1;
+
+    const bool useDemoDataSql = parser.isSet(demoDataOption);
+    if (useDemoDataSql) {
+        QFile dataFile(parser.value(demoDataOption));
+        if (!dataFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            qWarning("无法打开演示数据: %s", qPrintable(parser.value(demoDataOption)));
+            return 1;
+        }
+        for (const QString &statement : splitSqlStatements(QString::fromUtf8(dataFile.readAll()))) {
+            QSqlQuery query(db);
+            if (!query.exec(statement)) {
+                qWarning("演示数据执行失败: %s", qPrintable(query.lastError().text()));
+                return 1;
+            }
+        }
+    } else if (!seedDemoData(db)) {
+        return 1;
+    }
 
     UserSession session;
     session.userId = 1;
@@ -198,9 +243,14 @@ int main(int argc, char *argv[])
     window.resize(1120, 680);
 
     auto *tabs = new QTabWidget(&window);
-    tabs->addTab(new AdminCatalogPage(&service, session, tabs), QStringLiteral("图书管理"));
+    auto *catalogPage = new AdminCatalogPage(&service, session, tabs);
+    tabs->addTab(catalogPage, QStringLiteral("图书管理"));
     tabs->addTab(new AdminLoanPage(&loanQuery, session, tabs), QStringLiteral("全馆借阅记录"));
     window.setCentralWidget(tabs);
+    if (parser.isSet(showInactiveOption)) {
+        if (auto *toggle = catalogPage->findChild<QCheckBox *>(QStringLiteral("showInactiveCheck")))
+            toggle->setChecked(true);
+    }
     window.statusBar()->showMessage(
         QStringLiteral("演示数据来自本地 SQLite 临时库；借出 / 归还由 3 号的借还业务写入。"));
 
