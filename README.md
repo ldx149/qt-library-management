@@ -28,22 +28,23 @@
 
 ## 构建
 
-使用 Qt Creator 打开 `CMakeLists.txt`，选择 Qt 6 Kit 后构建。命令行示例：
+完整工程（含 7 组测试）使用 Qt Creator 打开 `CMakeLists.txt`，选择 Qt 6 Kit 后构建。命令行示例（按本机 Qt 安装位置调整 `CMAKE_PREFIX_PATH`）：
 
 ```powershell
-cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=D:/QT/6.12.0/mingw_64
+cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=C:/Qt/6.9.3/mingw_64
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-同一应用也可以使用 qmake 构建。
+只构建并运行主程序也可以在 Qt Creator 中直接打开 `qt-library-management.pro`。命令行使用同一 Qt Kit 的 qmake 和 MinGW：
 
 ```powershell
+$env:PATH = "C:\Qt\6.9.3\mingw_64\bin;C:\Qt\Tools\mingw1310_64\bin;$env:PATH"
 qmake qt-library-management.pro
 mingw32-make
 ```
 
-账号测试工程位于 `tests/accounts/accounts_tests.pro`。
+Qt 6 MinGW 的 qmake/rcc 对中文源码路径兼容性不佳；如遇到 `File does not exist` 或路径乱码，请把工程复制到纯 ASCII 路径（例如 `C:\Users\34868\Desktop\qt-library-management`）再打开。qmake 构建生成 `release\qt-library-management.exe`；在 Qt Creator 中运行时套件会自动配置 Qt 运行库路径，命令行直接运行则需把 Qt 的 `bin` 目录加入 `PATH`。
 
 Windows 一键打包、运行包结构和第二台电脑验收清单见 [windows-packaging.md](docs/windows-packaging.md)。
 
