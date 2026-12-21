@@ -1,56 +1,50 @@
-﻿# 2 号模块测试记录
+# 2 号模块测试记录
 
-日期：2026-12-21　|　分支：`feature/reader-rework`（基于含 PR #10 的 `main`）　|　模块：`src/reader/`
+日期：2026-12-21　|　模块：`src/reader/`　|　最终收口基线：`main` `93860a8`
 
-## 1. 环境
+## 1. 环境与验证阶段
 
-| 项目 | 版本 / 路径 |
-| --- | --- |
-| 系统 | Windows 11 x64 |
-| Qt | 6.12.0 `mingw_64`，`C:\Qt\6.12.0\mingw_64` |
-| 编译器 | MinGW GCC 13.1.0（`C:\Qt\Tools\mingw1310_64`） |
-| 数据库 | SQLite（Qt `QSQLITE` 驱动） |
-| 测试框架 | Qt Test 6.12.0 |
-| 代码基线 | `main` 884e621 + PR #10（`codex/demo-catalog-1000`，3be8d8a）合并后的工作树；本分支提交 SHA 见 PR |
+| 项目 | 最终收口验证（本报告主结果） | 作者返工阶段 |
+| --- | --- | --- |
+| 系统 | Windows 11 Home China x64，10.0.26300 | Windows 11 x64 |
+| Qt | 6.9.3 `mingw_64`，`C:\Qt\6.9.3\mingw_64` | 6.12.0 `C:\Qt\6.12.0\mingw_64` |
+| 编译器 | MinGW GCC 13.1.0 | MinGW GCC 13.1.0 |
+| 构建 | CMake 4.3.1-msvc1 + Ninja 1.13.2，Release | 标准 CMake + Ninja，另有早期受限终端直连校验 |
+| 测试框架 | Qt Test 6.9.3，CTest | Qt Test 6.12.0 |
+| 代码 | 最终 `main` `93860a86ff2e1d1811b3afb68460d6f39465ad9f` | `feature/reader-rework`，合并 PR #10 后的工作树 |
 
-合并 #10 后，演示库为 68 种书、1,000 册（其中下架 `DEMO-003` 1 册，在架 67 种、999 册）。
+合并 #10 后，演示库为 68 种书、1,000 册（其中下架 `DEMO-003` 1 册，在架 67 种、999 册）。最终 `main` 上的完整测试见 [最终测试记录](final-test-record.md)。
 
 ## 2. 构建与运行
 
-标准方式（普通 PowerShell，构建机已验证环境）：
+最终 `main` 使用标准 CMake + Ninja 构建，并在完整 Qt 环境中运行 CTest：
 
 ```powershell
-cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=C:/Qt/6.12.0/mingw_64
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=C:/Qt/6.9.3/mingw_64
 cmake --build build
-ctest --test-dir build --output-on-failure -R reader
+ctest --test-dir build --output-on-failure -V -R reader
 ```
 
-预期：`1/1 Test #5: reader ... Passed`（完整套件为 7 组）。
+最终回归同时运行了 7 组全量测试。其中读者端输出：
 
-本次在受限终端中的复测使用 moc + g++ 直接编译同一批源文件并运行：
-
-```powershell
-$env:QT_QPA_PLATFORM = "offscreen"
-.\tst_reader.exe
+```text
+5/7 Test #5: reader ...........................   Passed    0.65 sec
+5: Totals: 19 passed, 0 failed, 0 skipped, 0 blacklisted, 593ms
 ```
 
-结果：
-
-```
-Totals: 19 passed, 0 failed, 0 skipped, 0 blacklisted  (903 ms)
-```
-
-> 说明：受限终端里 CMake 的进程探测/子进程调用被沙箱拦截，因此上面是 moc + g++
-> 直连构建的实测输出；标准 CMake + CTest 结果请在构建机执行后补录到 PR 描述。
+作者返工阶段曾在受限终端以 moc + g++ 直接编译同一批源文件，得到 `19 passed, 0 failed`（903 ms）。该结果只作历史记录；收口时已在最终 `main` 上用标准 CMake + CTest 重新验证，不再有待补录项。
 
 ## 3. 结果汇总
 
-```
-19 passed, 0 failed   （含 initTestCase / cleanupTestCase 两个钩子，业务用例 17 个）
+```text
+Qt Test Totals: 19 passed, 0 failed, 0 skipped, 0 blacklisted  (593 ms)
+CTest: reader Passed；最终 main 全量 7/7 通过
 ```
 
-- 服务层 12 例：检索 5 例 + 借还异常 7 例
-- 界面层 5 例：提示、按钮状态、两页刷新
+19 条 Qt Test 记录含 `initTestCase` / `cleanupTestCase` 两个钩子，业务用例 17 个：
+
+- 服务层 12 例：检索 5 例 + 借还异常 7 例；
+- 界面层 5 例：提示、按钮状态、两页刷新。
 
 ## 4. 服务层用例（`tests/tst_reader.cpp`）
 
@@ -81,56 +75,78 @@ Totals: 19 passed, 0 failed, 0 skipped, 0 blacklisted  (903 ms)
 
 ## 6. 验收标准对照
 
-| 验收点 | 覆盖用例 |
+| 验收点 | 覆盖方式 |
 | --- | --- |
-| 中文和英文分别搜索同一本书，并用作者中英文名检索 | `searchesChineseTitleAndAuthor`、`searchesEnglishTitleAndAuthorIgnoringCase`；千册数据人工验收见第 9 节 |
-| 核对馆藏量、可借量和借还状态 | 上述检索用例 + `borrowRefreshesBothPages`、`returnUpdatesStatusAndRestoresStock` |
-| 无结果有提示 | `emptyResultIsOk`（服务层）、`emptyKeywordShowsHint` |
-| 无库存提示与按钮状态 | `borrowRejectsNoStock`、`noStockRowDisablesBorrowButton` |
-| 重复借同一本书被拒 | `borrowRejectsDuplicateBorrow` |
-| 重复归还被拒 | `returnRejectsAlreadyReturned` |
-| 借还成功后两页显示同步更新 | `borrowRefreshesBothPages`、`returnUpdatesStatusAndRestoresStock` |
-| 两个演示读者的「我的借阅」互相隔离 | `returnRejectsForeignLoan` + 读者甲只看到自己的 1 条记录 |
-| 操作失败有反馈且库存回到真实值 | `failureIsReportedAndStockStillRefreshes` |
+| 中文和英文分别搜索同一本书，并用作者中英文名检索 | 自动化覆盖中文检索与唯一英文书目的书名/作者检索；最终千册真实数据四种输入的人工实测见第 9 节 |
+| 核对馆藏量、可借量和借还状态 | 检索用例 + `borrowRefreshesBothPages`、`returnUpdatesStatusAndRestoresStock` + 第 9 节真实数据核对 |
+| 无结果有提示 | `emptyResultIsOk`、`emptyKeywordShowsHint` + 第 9 节真实数据无结果验证 |
+| 无库存提示与按钮状态 | `borrowRejectsNoStock`、`noStockRowDisablesBorrowButton` + 第 9 节 DEMO-002 界面验证 |
+| 重复借同一本书被拒 | `borrowRejectsDuplicateBorrow` + 第 9 节读者甲重复借 DEMO-001 的弹窗与库存核对 |
+| 重复归还被拒 | `returnRejectsAlreadyReturned` + 第 9 节已归还记录禁用按钮 |
+| 借还成功后两页显示同步更新 | `borrowRefreshesBothPages`、`returnUpdatesStatusAndRestoresStock` + 第 9 节借出、归还后的界面与 SQLite 核对 |
+| 两个演示读者的「我的借阅」互相隔离 | `returnRejectsForeignLoan` + 第 9 节切到读者乙核对仅显示其本人记录 |
+| 操作失败有反馈且库存回到真实值 | `failureIsReportedAndStockStillRefreshes` + 第 9 节重复借失败后库存保持 2 / 1 |
 
 ## 7. 关键设计说明
 
-1. **失败提示可测**：`src/reader/uinotifier.*` 把 `QMessageBox` 收口到可注入的
-   `readerui::reportFailure`；未注入时行为不变，测试注入记录器后不会阻塞模态循环。
-2. **检索测试不绑死偶合数据**：自建书目使用演示库中不存在的唯一英文书名和作者，
-   千册数据调整也不会误报；断言仍严格校验"精确命中 1 条且编号正确"。
-3. **在架数量从同一测试库独立读取**：`hidesInactiveBooks` 用 SQL 查在架计数作为期望，
-   并保留 `>= 67` 与已知代码（DEMO-001/002 在、DEMO-003 不在）的独立断言，避免测试自证。
-4. **"失败也刷新"被锁定**：`failureIsReportedAndStockStillRefreshes` 用 `QSignalSpy` 断言
-   `libraryDataChanged` 确实发射，界面随后显示真实库存 0。
+1. **失败提示可测**：`src/reader/uinotifier.*` 把 `QMessageBox` 收口到可注入的 `readerui::reportFailure`；未注入时行为不变，测试注入记录器后不会阻塞模态循环。
+2. **检索测试不绑死偶合数据**：自建书目使用演示库中不存在的唯一英文书名和作者，千册数据调整也不会误报；断言仍严格校验"精确命中 1 条且编号正确"。
+3. **在架数量从同一测试库独立读取**：`hidesInactiveBooks` 用 SQL 查在架计数作为期望，并保留 `>= 67` 与已知代码（DEMO-001/002 在、DEMO-003 不在）的独立断言，避免测试自证。
+4. **"失败也刷新"被锁定**：`failureIsReportedAndStockStillRefreshes` 用 `QSignalSpy` 断言 `libraryDataChanged` 确实发射，界面随后显示真实库存 0。
 
 ## 8. 已知限制
 
-1. 首版范围外：续借、预约、并发压力测试；
-2. 标准 CMake + CTest 的完整输出需在构建机执行后补录到 PR 描述（受限终端只能跑 moc + g++ 直连构建）。
+1. 首版范围外：续借、预约、并发压力测试。
+2. 第二台干净实体电脑上的 Windows 打包验收尚未完成，本机真实交付包验收和本机隔离烟雾测试不能替代该步骤，详见 [Windows 打包与启动验收](windows-packaging.md)。
+3. 自动化套件没有覆盖所有界面交互；本报告将自动化结果与第 9 节人工实测分开记录，不用离屏渲染或单元测试代替真实窗口验收。
 
-## 9. 手工验收步骤（`--demo`，真实千册演示数据）
+## 9. 最终 main 真实交付包验收记录
 
-用新的演示库文件（避免用到旧的 3 种书目库）：
+### 9.1 验收信息
 
-```powershell
-.\build\qt_library_management.exe --demo --database .\library-demo-1000.sqlite3
-```
+- 日期与时间：2026-12-21 23:39–23:48（Asia/Shanghai）。
+- 验收人 / 执行人：DeepSeek Harness（AI 助手按用户"收口"要求直接操作最终交付包）。
+- 系统与环境：Windows 11 Home China x64，10.0.26300；最终交付压缩包内的 Qt 6.9.3 Release 运行目录。
+- 验收对象：`qt-library-management-windows.zip`（最终 `main` `93860a8` 构建，28,639,829 字节，SHA256 `048505BBC72918E463D60C3420C8B9028B2EA5EF874219956466166719FD22AA`）。解压后的 `qt-library-management.exe` 与最终 `main` 构建产物哈希一致。
+- 启动方式：`qt-library-management.exe --demo --database <全新验收库 reader-acceptance.sqlite3>`。全新演示库初始化为 68 种书、36,864 字节 SQLite 文件；证据文件未提交到仓库。
+- 说明：新库初始已有两笔未还借阅：读者甲（`demo-reader-a`）借出 `DEMO-001`（馆藏 2 / 可借 1），读者乙（`demo-reader-b`）借出 `DEMO-002`（馆藏 1 / 可借 0）；另有读者甲的已归还历史。因此成功借还流程使用读者甲新借 `CLASSIC-026`，重复借阅拒绝使用读者甲已借的 `DEMO-001`。
 
-1. 用 `demo-reader-a` / `Reader123` 登录；
-2. 查 `老人与海` 或 `Old Man` → 命中 `CLASSIC-026`，馆藏 15 / 可借 15；
-3. 再用作者中文 `海明威` 或英文 `Hemingway` 检索 → 同样命中 `CLASSIC-026`；
-4. 搜 `DEMO-001`，可借 1 → 选中后点"借阅选中图书"，可借变 0；
-5. 进「我的借阅」看到一条"未归还"；
-6. 选中后点"归还选中记录"，状态变为"已归还"，回查书页可借恢复为 1；
-7. 搜 `DEMO-002`（可借 0）：该行灰色、借阅按钮禁用；
-8. 搜不存在的书名：状态栏显示"没有找到匹配的图书"；
-9. 退出后用 `demo-reader-b` / `Reader123` 登录，确认「我的借阅」看不到读者甲的记录。
+### 9.2 逐项实测结果
+
+| 验收项 | 操作 | 实际结果 | 对应截图 |
+| --- | --- | --- | --- |
+| 读者登录 | 读者甲账号登录新演示库 | 主窗口右上角显示"演示读者甲 / 读者"，进入图书查询页 | 见查书截图 |
+| 中文书名检索 | 关键字 `老人与海` | 命中 1 条：`CLASSIC-026`《老人与海（The Old Man and the Sea）》，欧内斯特·海明威（Ernest Hemingway），馆藏 15 / 可借 15，状态栏"共 1 条结果，其中 1 本可借" | [reader-search.png](images/reader-search.png) |
+| 英文书名检索 | 关键字 `Old Man` | 同样命中 `CLASSIC-026`，馆藏 15 / 可借 15，共 1 条 | 四种输入均实测；仓库保留代表图 |
+| 中文作者检索 | 关键字 `海明威` | 同样命中 `CLASSIC-026`，馆藏 15 / 可借 15，共 1 条 | 四种输入均实测；仓库保留代表图 |
+| 英文作者检索 | 关键字 `Hemingway` | 同样命中 `CLASSIC-026`，馆藏 15 / 可借 15，共 1 条 | 四种输入均实测；仓库保留代表图 |
+| 无结果 | 关键字 `zzzz-no-such-book` | 表格 0 行，状态栏"没有找到匹配的图书"，借阅按钮禁用 | [reader-search-none.png](images/reader-search-none.png) |
+| 无库存 | 关键字 `DEMO-002` | 1 条：`DEMO-002`《松风拾页》/ 陆青禾，馆藏 1 / 可借 0，状态栏"共 1 条结果，其中 0 本可借"，未选中及选中时借阅按钮均禁用 | [reader-no-stock.png](images/reader-no-stock.png) |
+| 重复借阅被拒 | 读者甲搜索已持有的 `DEMO-001` 并点借阅 | 行显示馆藏 2 / 可借 1；弹出标题"借阅失败"、正文"该图书已有未归还的借阅记录"；关闭后状态栏也显示该错误，可借仍为 1，数据库没有新增借阅记录 | [未归还记录已存在时的错误提示](images/reader-borrow-duplicate.png) |
+| 成功借出与库存扣减 | 搜索 `CLASSIC-026`，选中唯一行并点"借阅选中图书" | 状态栏即时显示"借阅成功：《老人与海（The Old Man and the Sea）》"；界面可借从 15 变 14，按钮禁用。SQLite：`loans` 新增读者甲借 `CLASSIC-026` 的记录，借出时间 `2026-12-21T15:45:24Z`（本地 23:45:24），`returned_at` 为空；`books.available` 为 14 | 借出后的记录见 [reader-loans-borrowed.png](images/reader-loans-borrowed.png) |
+| 借出后「我的借阅」同步 | 点击顶部"我的借阅" | 共 2 条未归还记录，按借出时间新在前：`CLASSIC-026`《老人与海（The Old Man and the Sea）》借出 2026-12-21 23:45 / 未归还；`DEMO-001`《星港图书馆》借出 2026-12-01 13:10 / 未归还。状态栏"共 2 条记录，其中未归还 2 本" | [reader-loans-borrowed.png](images/reader-loans-borrowed.png) |
+| 成功归还与两页同步 | 选中 `CLASSIC-026` 借阅行，点"归还选中记录" | 状态栏"归还成功：《老人与海（The Old Man and the Sea）》"；该行显示"已归还 2026-12-21 23:46"，原借出时间 23:45 保留；`DEMO-001` 仍未归还；底部"共 2 条记录，其中未归还 1 本"，归还按钮禁用。SQLite：该记录 `returned_at = 2026-12-21T15:46:12Z`（本地 23:46:12），`CLASSIC-026` 可借恢复 15。切回图书查询页后同一关键字仍为 1 条，馆藏 15 / 可借 15，按钮禁用 | [reader-loans-borrowed.png](images/reader-loans-borrowed.png)、[reader-loans.png](images/reader-loans.png)、[reader-stock-restored.png](images/reader-stock-restored.png) |
+| 已归还记录不能再次归还 | 在「我的借阅」点击已归还的 `CLASSIC-026` 行 | 该行不进入选中状态，归还按钮保持禁用，不能二次归还；数据库该借阅记录仍只有一条且归还时间不变。另由自动化 `returnRejectsAlreadyReturned` 在服务层验证重复归还返回 `AlreadyReturned` | 界面状态实测；仓库代表图为 reader-loans.png |
+| 读者间借阅记录隔离 | 退出登录，改用读者乙 `demo-reader-b / Reader123` 登录并打开「我的借阅」 | 右上角显示"演示读者乙"；仅 1 条：`DEMO-002`《松风拾页》借出 2026-12-01 13:15 / 未归还；底部"共 1 条记录，其中未归还 1 本"；看不到读者甲的 `DEMO-001`、`CLASSIC-026` 或任何历史记录；数据库记录未因切换新增 | [reader-b-loans-isolated.png](images/reader-b-loans-isolated.png) |
+
+### 9.3 截图口径
+
+第 10 节图片全部来自最终交付包在 Windows 11 桌面上的真实整窗截图（1382×872，含标题栏、应用背景、顶部身份和底部导航），不是离屏渲染，也未使用旧版透底或控件错位的图片。表中列出的已复制截图随仓库 `docs/images/` 和最终提交资料一并提交；其他检索输入与中间状态的原始截图仅作验收过程留档，不逐张放入报告。
 
 ## 10. 界面截图
 
-以下截图由真实 `MainWindow`（读者身份 `demo-reader-a`，千册演示数据：`main` + PR #10）渲染：
+![读者查书页：中文书名“老人与海”命中 CLASSIC-026，馆藏 15 / 可借 15，共 1 条结果](images/reader-search.png)
 
-![读者查书页：搜索"老人与海"命中 CLASSIC-026，馆藏 15 / 可借 15](images/reader-search.png)
+![无结果提示：关键字 zzzz-no-such-book，表格无记录，借阅按钮禁用](images/reader-search-none.png)
 
-![我的借阅页：读者甲当前 1 条未归还记录（DEMO-001）](images/reader-loans.png)
+![无库存：DEMO-002 馆藏 1 / 可借 0，借阅按钮禁用](images/reader-no-stock.png)
+
+![重复借阅错误：读者甲已持有 DEMO-001，弹窗提示已有未归还记录，库存仍为 2 / 1](images/reader-borrow-duplicate.png)
+
+![借出后我的借阅：读者甲共 2 条未归还记录，新增 CLASSIC-026，借出时间为 2026-12-21 23:45](images/reader-loans-borrowed.png)
+
+![归还后我的借阅：CLASSIC-026 已归还 2026-12-21 23:46，借出时间保留，共 2 条其中未归还 1 本](images/reader-loans.png)
+
+![归还后查书页：CLASSIC-026 馆藏 15 / 可借 15 已恢复，共 1 条其中 1 本可借](images/reader-stock-restored.png)
+
+![读者乙的我的借阅：只显示本人的 DEMO-002 一条未归还记录](images/reader-b-loans-isolated.png)

@@ -12,7 +12,7 @@
 
 ## 测试结果
 
-验证环境为 Windows、Qt 6.9.3、MinGW 和 Qt SQLite 驱动。CMake 构建成功，6 组 CTest 全部通过。
+最终 `main` `93860a8` 的验证环境为 Windows 11 x64、Qt 6.9.3、MinGW GCC 13.1.0、CMake + Ninja Release、Qt SQLite 驱动。构建成功，完整 CTest 7/7 全部通过；与本模块直接相关的 `demo_catalog`、`circulation_rollback`、`library_integration` 均通过（Qt Test Totals 分别为 4、4、3 passed，含各组生命周期钩子）。环境与全量结果见 [最终测试记录](final-test-record.md)。
 
 | 场景 | 操作 | 实测结果 |
 | --- | --- | --- |
@@ -25,7 +25,7 @@
 
 ```powershell
 cmake --build build
-ctest --test-dir build -R 'demo_catalog|circulation_rollback' --output-on-failure
+ctest --test-dir build -R 'demo_catalog|circulation_rollback|library_integration' --output-on-failure
 ```
 
 测试源文件见 [演示数据测试](../tests/integration/tst_demo_catalog.cpp)和[借还回滚测试](../tests/circulation/tst_circulation_rollback.cpp)。
