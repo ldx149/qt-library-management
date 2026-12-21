@@ -1,6 +1,8 @@
-﻿# 1 号模块测试记录
+# 1 号模块测试记录
 
 日期：2026-12-21　|　分支：`feature/1-catalog-stats`（已 rebase 到含 PR #10 千册数据的基线）　|　模块：`src/catalog/`
+
+> 本文第 1–6 节保留作者开发环境（Qt 6.12.0）中的原始返工验收记录。最终合并到 `main` 后的标准构建、7 组 CTest 和环境信息见 [最终测试记录](final-test-record.md)；第 8 节已补充最终回归结果。
 
 ## 1. 环境
 
@@ -143,9 +145,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build-local.ps1 -Run
    目前只有代码路径验证（`onRowActivated`），自动化用例未覆盖，本报告不声称已自动验证。
 5. 未做并发压力测试；库存并发只依赖条件 `UPDATE` 与事务保护。
 6. 界面文案是硬编码中文，未接 Qt 翻译文件。
-7. 本机 CTest 中 `library_integration` / `demo_catalog` 因开发沙箱对新建临时目录的 ACL 限制失败
-   （`QTemporaryDir` 创建后 SQLite 无法写入），与本次改动无关；其余 4 组（catalog_service、
-   catalog_ui、accounts、circulation_rollback）通过。评审环境无此限制，可复跑全部 CTest。
+7. 作者阶段在开发沙箱中运行时，`library_integration` / `demo_catalog` 曾因新建临时目录的 ACL 限制失败
+   （`QTemporaryDir` 创建后 SQLite 无法写入），其余 4 组通过。收口时最终 `main` `93860a8` 已在完整
+   Windows + Qt 6.9.3 环境用标准 CMake + Ninja 重新构建并运行全部 CTest，7/7 全部通过，
+   `catalog_service`、`catalog_ui`、`accounts`、`library_integration`、`reader`、`demo_catalog`、
+   `circulation_rollback` 均无失败，详见 [最终测试记录](final-test-record.md)。上列沙箱限制只属于作者阶段环境，不代表最终集成状态。
 
 ## 9. Issue #7 验收对照
 

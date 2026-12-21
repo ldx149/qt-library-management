@@ -65,7 +65,7 @@ VERSION.txt
 - `start-demo.cmd`：独立演示库，自动准备虚构账号和借阅场景。
 - 项目根目录的 `run-app.cmd`、`run-demo.cmd` 分别调用上述两种模式。
 
-## 本机验收记录
+## 返工分支本机验收记录（作者阶段）
 
 - 初次验收：2026-12-15
 - 返工复测：Windows PowerShell 5.1 默认参数完整流程
@@ -98,6 +98,22 @@ VERSION.txt
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\test-windows-package.ps1
 ```
 
+## 最终 main 回归验收（收口）
+
+- 日期：2026-12-21
+- 执行人 / 验证者：DeepSeek Harness（AI 助手按用户“收口”要求运行并核对日志与产物）
+- 应用基线：最终 `main` 的 `93860a86ff2e1d1811b3afb68460d6f39465ad9f`
+- 构建系统：Windows 11 Home China x64，10.0.26300；Qt 6.9.3 `mingw_64`（`C:\Qt\6.9.3\mingw_64`）；MinGW GCC 13.1.0；CMake 4.3.1-msvc1；Ninja 1.13.2；Windows PowerShell 5.1
+- 构建与测试：Release 配置成功，81 个构建目标完成；CTest 7/7 全部通过（各组结果见 [最终测试记录](final-test-record.md)）
+- 打包：`windeployqt` 部署完成，隔离烟雾测试和 ZIP 生成成功；仅出现非致命的 `dxcompiler.dll` / `dxil.dll` 未找到提示
+- 交付压缩包：`dist/qt-library-management-windows.zip`
+- 压缩包大小：28,639,829 字节
+- ZIP SHA256：`048505BBC72918E463D60C3420C8B9028B2EA5EF874219956466166719FD22AA`
+- 隔离烟雾测试结果：`Result: Passed`；演示窗口标题“登录 - 图书管理系统”，演示库 36,864 字节；正常模式显示“创建初始管理员”，完成初始管理员创建、登录，并创建正常库 28,672 字节；打包内 `VERSION.txt` 记录最终提交 `93860a8`、Qt 6.9.3、Release、Windows x64
+- 最终界面验收：直接运行提交资料中的解压版，由读者甲、读者乙完成检索、失败提示、借出、归还、两页同步和隔离检查，逐项结果见 [2 号模块测试记录](test-report-2.md) 第 9 节
+
+上述回归仍是在当前本机完成的构建、精简 `PATH` 的隔离启动和真实窗口操作；不能替代下面第二台实体电脑的人工验收。
+
 ## 第二台电脑人工验收
 
 以下项目需要把 ZIP 复制到另一台干净的 Windows 10/11 x64 电脑后勾选：
@@ -110,6 +126,6 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\test-windows-packa
 - [ ] 完成一次查书、借书、归还和重启检查，库存与记录保持一致。
 - [ ] 记录第二台电脑的 Windows 版本、运行步骤和依赖问题。
 
-本机隔离测试不能替代第二台实体电脑验收，因此这一组保持待人工完成。
+本机隔离测试和本机真实界面验收不能替代第二台实体电脑验收，因此这一组保持待人工完成；issue #9 应在拿到第二台电脑的实际验收记录后再关闭。
 
-当前 ZIP 是四号返工分支的复测包。评审合并顺序要求其余功能 PR 先合入最终 `main`，届时必须从最终 `main` 重新构建，并更新包内 `VERSION.txt` 的提交号和 ZIP SHA256，再提交给第二台电脑验收。
+前面“返工分支本机验收记录”中的 30,029,477 字节 ZIP（SHA256 `A602...`）是作者阶段四号返工分支的复测包，仅作历史记录。收口时已按上述“最终 main 回归验收”从最终 `main` 重新构建，包内 `VERSION.txt` 的提交号与最终 ZIP 的 SHA256 均已更新为最终值；第二台电脑应使用最终提交资料中的这个包验收。

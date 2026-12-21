@@ -1,4 +1,4 @@
-﻿# Qt 图书馆管理系统
+# Qt 图书馆管理系统
 
 软件工程初级实训课程项目。四人协作完成一个 Windows 桌面程序，覆盖图书管理、读者查询、借书和还书。
 
@@ -15,12 +15,14 @@
 
 ## 当前进度
 
-- 1 号：图书列表、搜索、新增、编辑、下架和全馆借阅记录页，22 个自动化用例通过。接口见 [interface-catalog.md](docs/interface-catalog.md)。
+- 1 号：图书列表、搜索、新增、编辑、下架和全馆借阅记录页，测试报告列出的 27 个业务用例通过（Qt Test Totals 共 31 条，含 4 个生命周期钩子）。接口见 [interface-catalog.md](docs/interface-catalog.md)。
 - 2 号：读者查书、借阅、归还和我的借阅页面；`tests/tst_reader.cpp` 17 个用例覆盖中英文检索、无库存、重复借还、越权归还、读者间隔离与两页刷新。接口见 [interface-reader.md](docs/interface-reader.md)，测试记录见 [test-report-2.md](docs/test-report-2.md)。
 - 3 号：SQLite 建表脚本、演示数据、借还事务和借阅记录查询。见 [数据库与借阅接口](docs/database-contract.md)。
 - 4 号：登录、PBKDF2-SHA256 密码哈希、角色分流、管理员读者管理、SQLite 账号仓储适配和账号测试。
 
 四号模块接口见 [accounts-interface.md](docs/accounts-interface.md)，界面截图见 [docs/screenshots](docs/screenshots)。
+
+最终 `main` 上的标准构建、7 组 CTest、各模块报告和最终交付包真实验收统一汇总在 [最终测试记录](docs/final-test-record.md)。
 
 注册、验证码和勾选后的免密自动登录属于后续范围扩展，目前只有界面预览和接口方案，见 [PR_DESCRIPTION.md](PR_DESCRIPTION.md)。
 
