@@ -1,4 +1,4 @@
-# 1 号模块测试记录
+﻿# 1 号模块测试记录
 
 日期：2026-12-21　|　分支：`feature/1-catalog-stats`（已 rebase 到含 PR #10 千册数据的基线）　|　模块：`src/catalog/`
 
@@ -83,7 +83,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build-local.ps1 -Run
 ## 6. 真实千册数据界面验收
 
 验收日期：2026-12-21；环境：Windows 11 x64、Qt 6.12.0 `mingw_64`、MinGW GCC 13.1.0、CMake 3.30.5 + Ninja；
-基线：PR #10 千册数据（`3be8d8a`）；验收代码提交：`__VERIFY_SHA__`。
+基线：PR #10 千册数据（`3be8d8a`）；验收代码提交：`f337f97`。
 
 步骤与结果（真实联调程序 `qt_library_management.exe --demo --database .test-work/app-demo.sqlite3`，
 用 `demo-admin / Admin123` 登录）：
