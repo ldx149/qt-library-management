@@ -53,6 +53,12 @@ mingw32-make
 .\build\qt_library_management.exe --demo
 ```
 
+空白演示库初始化后共有 68 种书、1,000 册，包含 15 种金庸作品和 50 种世界名著。新增书目可按中英文书名或作者搜索。已有的演示库继续保留馆藏和借阅记录。要体验千册演示数据，可指定一个新文件。
+
+```powershell
+.\build\qt_library_management.exe --demo --database .\library-demo-1000.sqlite3
+```
+
 | 身份 | 用户名 | 演示密码 |
 | --- | --- | --- |
 | 管理员 | `demo-admin` | `Admin123` |
