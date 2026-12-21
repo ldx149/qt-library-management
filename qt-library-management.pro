@@ -29,11 +29,18 @@ HEADERS += \
     src/catalog/admin_loan_page.h \
     src/catalog/book_dialog.h \
     src/catalog/book_service.h \
+    src/catalog/catalog_types.h \
+    src/catalog/loan_query.h \
     src/circulation/circulation_service.h \
+    src/common/business_error.h \
+    src/common/librarytypes.h \
+    src/common/session.h \
     src/reader/booktablemodel.h \
     src/reader/loantablemodel.h \
     src/reader/myloanspage.h \
-    src/reader/searchbookpage.h
+    src/reader/readerservice.h \
+    src/reader/searchbookpage.h \
+    src/reader/uinotifier.h
 
 SOURCES += \
     src/main.cpp \
@@ -56,7 +63,9 @@ SOURCES += \
     src/catalog/book_dialog.cpp \
     src/catalog/book_service.cpp \
     src/circulation/circulation_service.cpp \
+    src/common/session.cpp \
     src/reader/booktablemodel.cpp \
     src/reader/loantablemodel.cpp \
     src/reader/myloanspage.cpp \
-    src/reader/searchbookpage.cpp
+    src/reader/searchbookpage.cpp \
+    src/reader/uinotifier.cpp
