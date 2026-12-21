@@ -43,6 +43,8 @@ mingw32-make
 
 账号测试工程位于 `tests/accounts/accounts_tests.pro`。
 
+Windows 一键打包、运行包结构和第二台电脑验收清单见 [windows-packaging.md](docs/windows-packaging.md)。
+
 ## 启动与联调
 
 正常启动时应用使用本机应用数据目录下的 `library.sqlite3`。空白库在首次启动时提示创建管理员。用 qmake 构建并部署后可双击 `run-app.cmd` 启动。
