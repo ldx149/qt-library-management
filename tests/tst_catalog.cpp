@@ -1,4 +1,4 @@
-﻿#include "catalog/book_service.h"
+#include "catalog/book_service.h"
 #include "common/session.h"
 
 #include <QDir>

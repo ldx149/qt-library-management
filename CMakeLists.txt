@@ -1,4 +1,4 @@
-﻿cmake_minimum_required(VERSION 3.21)
+cmake_minimum_required(VERSION 3.21)
 
 project(QtLibraryManagement LANGUAGES CXX)
 
@@ -11,6 +11,7 @@ find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Sql Network Test)
 
 # 测试与演示直接使用 3 号维护的正式建表脚本。
 set(CATALOG_SCHEMA_FILE "${CMAKE_CURRENT_SOURCE_DIR}/db/schema.sql")
+set(CATALOG_DEMO_DATA_FILE "${CMAKE_CURRENT_SOURCE_DIR}/db/demo-data.sql")
 
 add_library(catalog_core STATIC
     src/common/session.cpp
@@ -70,7 +71,7 @@ add_test(NAME catalog_service COMMAND tst_catalog)
 
 add_executable(tst_catalog_ui tests/tst_catalog_ui.cpp)
 target_link_libraries(tst_catalog_ui PRIVATE catalog_core Qt6::Test)
-target_compile_definitions(tst_catalog_ui PRIVATE CATALOG_SCHEMA_FILE="${CATALOG_SCHEMA_FILE}")
+target_compile_definitions(tst_catalog_ui PRIVATE CATALOG_SCHEMA_FILE="${CATALOG_SCHEMA_FILE}" CATALOG_DEMO_DATA_FILE="${CATALOG_DEMO_DATA_FILE}")
 add_test(NAME catalog_ui COMMAND tst_catalog_ui)
 
 add_executable(tst_accounts tests/accounts/tst_accounts.cpp)
@@ -95,4 +96,4 @@ endforeach()
 
 add_executable(catalog_demo tests/demo_app/main.cpp)
 target_link_libraries(catalog_demo PRIVATE catalog_core)
-target_compile_definitions(catalog_demo PRIVATE CATALOG_SCHEMA_FILE="${CATALOG_SCHEMA_FILE}")
+target_compile_definitions(catalog_demo PRIVATE CATALOG_SCHEMA_FILE="${CATALOG_SCHEMA_FILE}" CATALOG_DEMO_DATA_FILE="${CATALOG_DEMO_DATA_FILE}")

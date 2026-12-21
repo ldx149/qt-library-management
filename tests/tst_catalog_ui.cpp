@@ -1,8 +1,10 @@
-#include "catalog/admin_catalog_page.h"
+﻿#include "catalog/admin_catalog_page.h"
 #include "catalog/admin_loan_page.h"
+#include "catalog/book_dialog.h"
 #include "catalog/book_service.h"
 #include "common/session.h"
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QDir>
 #include <QFile>
@@ -13,10 +15,14 @@
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QTableWidget>
+#include <QTimer>
 #include <QtTest>
 
 #ifndef CATALOG_SCHEMA_FILE
 #error "CATALOG_SCHEMA_FILE must point to db/schema.sql"
+#endif
+#ifndef CATALOG_DEMO_DATA_FILE
+#error "CATALOG_DEMO_DATA_FILE must point to db/demo-data.sql"
 #endif
 
 namespace {
@@ -63,6 +69,24 @@ bool applySchema(QSqlDatabase db)
     return true;
 }
 
+// 执行 3 号维护的 db/demo-data.sql（千册双语演示库）。
+bool applyDemoData(QSqlDatabase db)
+{
+    QFile file(QStringLiteral(CATALOG_DEMO_DATA_FILE));
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        return false;
+
+    const QStringList statements = splitSqlStatements(QString::fromUtf8(file.readAll()));
+    for (const QString &statement : statements) {
+        QSqlQuery query(db);
+        if (!query.exec(statement)) {
+            qWarning() << "demo-data failed:" << query.lastError().text() << statement;
+            return false;
+        }
+    }
+    return true;
+}
+
 class FakeLoanQuery : public ILoanQuery {
 public:
     LoanListResult result;
@@ -97,6 +121,7 @@ private slots:
     void loanPageShowsFailureMessage();
     void statsLabelReflectsFilters();
     void thousandCopyDatasetShows68Kinds1000Copies();
+    void realDemoCatalogShowsThousandCopyStats();
     void longTextExposesFullContentInTooltip();
     void loanPageExposesFullContentInTooltip();
 
@@ -386,6 +411,72 @@ void TestCatalogUi::thousandCopyDatasetShows68Kinds1000Copies()
     QVERIFY2(stats->text().contains(QStringLiteral("未受筛选影响")), qPrintable(stats->text()));
 }
 
+void TestCatalogUi::realDemoCatalogShowsThousandCopyStats()
+{
+    // 使用 3 号仓库中的正式 db/demo-data.sql（68 种 / 1,000 册，其中 DEMO-003 下架、占 1 册）。
+    QSqlQuery clear(m_db);
+    QVERIFY(clear.exec(QStringLiteral("DELETE FROM loans")));
+    QVERIFY(clear.exec(QStringLiteral("DELETE FROM books")));
+    QVERIFY(clear.exec(QStringLiteral("DELETE FROM users")));
+    QVERIFY2(applyDemoData(m_db), "加载 db/demo-data.sql 失败");
+
+    CatalogService service(m_db);
+    UserSession admin;
+    admin.userId = 1;
+    admin.role = UserRole::Admin;
+
+    AdminCatalogPage page(&service, admin);
+    auto *stats = page.findChild<QLabel *>(QStringLiteral("statsLabel"));
+    auto *table = page.findChild<QTableWidget *>(QStringLiteral("bookTable"));
+    auto *toggle = page.findChild<QCheckBox *>(QStringLiteral("showInactiveCheck"));
+    auto *edit = page.findChild<QLineEdit *>(QStringLiteral("searchEdit"));
+    auto *search = page.findChild<QPushButton *>(QStringLiteral("searchButton"));
+    QVERIFY(stats && table && toggle && edit && search);
+
+    // 默认：在架 67 种 / 999 册，排除下架的 DEMO-003（1 册），属筛选影响
+    QVERIFY2(stats->text().contains(QStringLiteral("在架书目（不含已下架）")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("67 种书目")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("999 册馆藏")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("统计受筛选影响")), qPrintable(stats->text()));
+    QCOMPARE(table->rowCount(), 67);
+
+    // 勾选“显示已下架”：68 种 / 1,000 册，统计不再受筛选影响
+    toggle->setChecked(true);
+    QVERIFY2(stats->text().contains(QStringLiteral("全馆（含已下架）")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("68 种书目")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("1,000 册馆藏")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("统计未受筛选影响")), qPrintable(stats->text()));
+    QCOMPARE(table->rowCount(), 68);
+
+    // 关键字筛选“金庸”：15 种 / 240 册（16 × 15）
+    edit->setText(QStringLiteral("金庸"));
+    search->click();
+    QCOMPARE(table->rowCount(), 15);
+    QVERIFY2(stats->text().contains(QStringLiteral("15 种书目")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("240 册馆藏")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("当前筛选结果（关键字）")), qPrintable(stats->text()));
+
+    // 真实双语长书名 / 作者 tooltip 可看完整内容
+    const int row = rowOfCode(table, QStringLiteral("JINYONG-001"));
+    QVERIFY(row >= 0);
+    QCOMPARE(table->item(row, 1)->toolTip(),
+             QStringLiteral("射雕英雄传（Legends of the Condor Heroes）"));
+    QVERIFY(table->item(row, 2)->toolTip().contains(QStringLiteral("金庸")));
+
+    // 清空关键字回到 68 种 / 1,000 册
+    edit->clear();
+    search->click();
+    QCOMPARE(table->rowCount(), 68);
+    QVERIFY2(stats->text().contains(QStringLiteral("68 种书目")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("1,000 册馆藏")), qPrintable(stats->text()));
+
+    // 取消“显示已下架”回到 67 种 / 999 册
+    toggle->setChecked(false);
+    QCOMPARE(table->rowCount(), 67);
+    QVERIFY2(stats->text().contains(QStringLiteral("67 种书目")), qPrintable(stats->text()));
+    QVERIFY2(stats->text().contains(QStringLiteral("999 册馆藏")), qPrintable(stats->text()));
+}
+
 void TestCatalogUi::longTextExposesFullContentInTooltip()
 {
     const QString longTitle = QStringLiteral(
@@ -417,7 +508,7 @@ void TestCatalogUi::longTextExposesFullContentInTooltip()
     QCOMPARE(table->item(row, 2)->toolTip(), longAuthor);
     QCOMPARE(table->item(row, 0)->toolTip(), QStringLiteral("LONG-0001"));
 
-    // 双击仍可进入编辑对话框查看全部字段
+    // 本用例只验证 tooltip 为完整内容以及单元格可用；不验证双击编辑行为。
     QVERIFY(table->item(row, 1)->flags().testFlag(Qt::ItemIsEnabled));
 }
 

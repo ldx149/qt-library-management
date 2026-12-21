@@ -41,9 +41,11 @@ $defines = @(
 
 $schemaHeader = Join-Path $build 'catalog_test_config.h'
 $schemaPath = ($root -replace '\\', '/') + '/db/schema.sql'
+$demoDataPath = ($root -replace '\\', '/') + '/db/demo-data.sql'
 @"
 #pragma once
 #define CATALOG_SCHEMA_FILE "$schemaPath"
+#define CATALOG_DEMO_DATA_FILE "$demoDataPath"
 "@ | Set-Content -Path $schemaHeader -Encoding ascii
 
 $commonFlags = @('-std=c++17', '-O1', '-g', '-Wall', '-Wextra') + $defines + $includes

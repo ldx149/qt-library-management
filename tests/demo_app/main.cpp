@@ -11,6 +11,7 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QCheckBox>
 #include <QDir>
 #include <QFile>
 #include <QFont>
@@ -181,8 +182,15 @@ int main(int argc, char *argv[])
     const QCommandLineOption tabOption(QStringLiteral("tab"),
                                        QStringLiteral("启动时显示的页签：0 图书管理，1 借阅记录"),
                                        QStringLiteral("index"));
+    const QCommandLineOption demoDataOption(QStringLiteral("demo-data"),
+                                            QStringLiteral("使用指定的演示数据 SQL（例如 db/demo-data.sql）"),
+                                            QStringLiteral("path"));
+    const QCommandLineOption showInactiveOption(QStringLiteral("show-inactive"),
+                                                QStringLiteral("启动时勾选“显示已下架”"));
     parser.addOption(screenshotOption);
     parser.addOption(tabOption);
+    parser.addOption(demoDataOption);
+    parser.addOption(showInactiveOption);
     parser.process(app);
 
     const QString workBase = QDir::currentPath() + QStringLiteral("/.test-work");
@@ -201,8 +209,26 @@ int main(int argc, char *argv[])
     QSqlQuery pragma(db);
     pragma.exec(QStringLiteral("PRAGMA foreign_keys = ON"));
 
-    if (!applySchema(db) || !seedDemoData(db))
+    if (!applySchema(db))
         return 1;
+
+    const bool useDemoDataSql = parser.isSet(demoDataOption);
+    if (useDemoDataSql) {
+        QFile dataFile(parser.value(demoDataOption));
+        if (!dataFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            qWarning("无法打开演示数据: %s", qPrintable(parser.value(demoDataOption)));
+            return 1;
+        }
+        for (const QString &statement : splitSqlStatements(QString::fromUtf8(dataFile.readAll()))) {
+            QSqlQuery query(db);
+            if (!query.exec(statement)) {
+                qWarning("演示数据执行失败: %s", qPrintable(query.lastError().text()));
+                return 1;
+            }
+        }
+    } else if (!seedDemoData(db)) {
+        return 1;
+    }
 
     UserSession session;
     session.userId = 1;
@@ -217,9 +243,14 @@ int main(int argc, char *argv[])
     window.resize(1120, 680);
 
     auto *tabs = new QTabWidget(&window);
-    tabs->addTab(new AdminCatalogPage(&service, session, tabs), QStringLiteral("图书管理"));
+    auto *catalogPage = new AdminCatalogPage(&service, session, tabs);
+    tabs->addTab(catalogPage, QStringLiteral("图书管理"));
     tabs->addTab(new AdminLoanPage(&loanQuery, session, tabs), QStringLiteral("全馆借阅记录"));
     window.setCentralWidget(tabs);
+    if (parser.isSet(showInactiveOption)) {
+        if (auto *toggle = catalogPage->findChild<QCheckBox *>(QStringLiteral("showInactiveCheck")))
+            toggle->setChecked(true);
+    }
     window.statusBar()->showMessage(
         QStringLiteral("演示数据来自本地 SQLite 临时库；借出 / 归还由 3 号的借还业务写入。"));
 
