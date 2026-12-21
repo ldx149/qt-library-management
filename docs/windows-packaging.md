@@ -4,11 +4,13 @@
 
 ## 一键构建
 
-构建电脑需要 Windows x64、Qt 6 MinGW Kit、CMake、Ninja 和 MinGW。
+构建电脑需要 Windows x64、Qt 6 MinGW Kit、CMake、Ninja 和 MinGW。脚本为纯 ASCII，可直接在 Windows 自带的 PowerShell 5.1 中运行，也支持 PowerShell 7。
 
 ```powershell
-pwsh -File tools/build-windows-package.ps1 -QtRoot D:/QT/6.12.0/mingw_64
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\build-windows-package.ps1
 ```
+
+脚本会从常见安装路径自动寻找 Qt、MinGW、CMake 和 Ninja；Qt 不在默认路径时传入 `-QtRoot <路径>`。
 
 脚本依次执行：
 
@@ -31,6 +33,15 @@ pwsh -File tools/build-windows-package.ps1 -QtRoot D:/QT/6.12.0/mingw_64
 -SkipSmokeTest       跳过隔离启动测试，不建议用于发布
 -NoZip               只生成目录，不生成压缩包
 ```
+
+已验证的工具范围：
+
+- Qt 6.12.0 + MinGW 64-bit GCC 13.1.0（四号最终打包基线）
+- Qt 6.9.3 + MinGW 64-bit GCC 13.1.0（第二轮检查记录中的兼容复测）
+- CMake 3.30.5、Ninja 1.12.1
+- Windows PowerShell 5.1.26100.9818 与 PowerShell 7
+
+Qt 6.9.3 或 6.12.0 放在自定义目录时，通过 `-QtRoot` 指定该 Kit 的 `mingw_64` 目录即可。
 
 ## 运行包
 
@@ -56,15 +67,19 @@ VERSION.txt
 
 ## 本机验收记录
 
-- 日期：2026-12-15
+- 初次验收：2026-12-15
+- 返工复测：Windows PowerShell 5.1 默认参数完整流程
 - 构建系统：Windows 11 专业版 10.0.26200 x64
-- 应用基线：`main` 的 `c169d1f`
+- 应用基线：`main` 的 `884e621`
+- 打包分支提交：`769d3cc`
 - Qt：6.12.0
 - 编译器：MinGW GCC 13.1.0
 - CMake：3.30.5
 - Ninja：1.12.1
 - CTest：4/4 通过
 - 压缩包：`dist/qt-library-management-windows.zip`
+- 压缩包大小：30,029,477 字节
+- ZIP SHA256：`A602092DD09CC5ED39D10CB15CCDF1C903FE30245C0B7A6CC43BB9F9D3D1DE14`
 
 已完成的隔离验证：
 
@@ -74,11 +89,13 @@ VERSION.txt
 - 演示模式成功打开“登录 - 图书管理系统”，并创建 28,672 字节的 SQLite 演示库。
 - 正常模式成功显示“创建初始管理员”，自动填写用户名、密码、确认密码后进入登录页，并创建 28,672 字节的 SQLite 正常库。
 - 必需 DLL、`qwindows.dll` 与 `qsqlite.dll` 均从运行包自身加载。
+- 两个脚本均无 UTF-8 BOM 和非 ASCII 字节，Windows PowerShell 5.1 语法解析 0 错误。
+- 使用原始默认命令在 Windows PowerShell 5.1 下完成配置、构建、CTest、`windeployqt`、烟雾测试和 ZIP 生成。
 
 复验命令：
 
 ```powershell
-pwsh -File tools/test-windows-package.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\test-windows-package.ps1
 ```
 
 ## 第二台电脑人工验收
@@ -94,3 +111,5 @@ pwsh -File tools/test-windows-package.ps1
 - [ ] 记录第二台电脑的 Windows 版本、运行步骤和依赖问题。
 
 本机隔离测试不能替代第二台实体电脑验收，因此这一组保持待人工完成。
+
+当前 ZIP 是四号返工分支的复测包。评审合并顺序要求其余功能 PR 先合入最终 `main`，届时必须从最终 `main` 重新构建，并更新包内 `VERSION.txt` 的提交号和 ZIP SHA256，再提交给第二台电脑验收。

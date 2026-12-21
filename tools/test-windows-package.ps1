@@ -9,6 +9,10 @@ $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 $repoRoot = Split-Path -Parent $PSScriptRoot
+$loginWindowTitle = [System.Text.Encoding]::UTF8.GetString(
+    [System.Convert]::FromBase64String("55m75b2VIC0g5Zu+5Lmm566h55CG57O757uf"))
+$initialAdminWindowTitle = [System.Text.Encoding]::UTF8.GetString(
+    [System.Convert]::FromBase64String("5Yib5bu65Yid5aeL566h55CG5ZGY"))
 if ([string]::IsNullOrWhiteSpace($PackageDir)) {
     $PackageDir = Join-Path $repoRoot "dist\qt-library-management"
 }
@@ -138,7 +142,7 @@ try {
         -WorkingDirectory $tempRoot `
         -PassThru
 
-    Wait-ForWindowTitle $process "登录 - 图书管理系统" $StartupTimeoutSeconds
+    Wait-ForWindowTitle $process $loginWindowTitle $StartupTimeoutSeconds
     $demoWindowTitle = $process.MainWindowTitle
     if (-not (Test-Path -LiteralPath $databasePath)) {
         throw "Demo database was not created: $databasePath (window: '$($process.MainWindowTitle)')"
@@ -158,7 +162,7 @@ try {
         -ArgumentList @("--database", $normalDatabasePath) `
         -WorkingDirectory $tempRoot `
         -PassThru
-    Wait-ForWindowTitle $process "创建初始管理员" $StartupTimeoutSeconds
+    Wait-ForWindowTitle $process $initialAdminWindowTitle $StartupTimeoutSeconds
     Set-DialogEditValue $process "smoke-admin"
     Invoke-DialogButton $process "OK"
     Start-Sleep -Milliseconds 500
@@ -167,7 +171,7 @@ try {
     Start-Sleep -Milliseconds 500
     Set-DialogEditValue $process "SmokeAdmin123"
     Invoke-DialogButton $process "OK"
-    Wait-ForWindowTitle $process "登录 - 图书管理系统" $StartupTimeoutSeconds
+    Wait-ForWindowTitle $process $loginWindowTitle $StartupTimeoutSeconds
     if (-not (Test-Path -LiteralPath $normalDatabasePath)) {
         throw "Normal-mode database was not created: $normalDatabasePath"
     }
