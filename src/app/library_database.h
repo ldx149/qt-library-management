@@ -18,6 +18,8 @@ public:
 
     bool open(const QString &databasePath, QString *error);
     QSqlDatabase database() const;
+    // 本次 open() 为旧库升级自动生成的备份文件；无需升级时为空。
+    QString lastBackupPath() const;
     std::optional<bool> hasUsers(QString *error) const;
     bool createInitialAdmin(const QString &username, const QString &passwordHash, QString *error);
     bool seedDemo(const PasswordHasher &passwordHasher, QString *error);
@@ -27,4 +29,5 @@ private:
 
     QString m_connectionName;
     QSqlDatabase m_database;
+    QString m_lastBackupPath;
 };

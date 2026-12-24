@@ -32,6 +32,7 @@ HEADERS += \
     src/catalog/catalog_types.h \
     src/catalog/loan_query.h \
     src/circulation/circulation_service.h \
+    src/circulation/circulation_statistics.h \
     src/common/business_error.h \
     src/common/librarytypes.h \
     src/common/session.h \

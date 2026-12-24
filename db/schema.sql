@@ -2,11 +2,27 @@ PRAGMA foreign_keys = ON;
 
 BEGIN;
 
+CREATE TABLE IF NOT EXISTS categories (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE CHECK (length(trim(name)) > 0 AND length(name) <= 30)
+);
+
+INSERT OR IGNORE INTO categories (id, name) VALUES (1, '未分类');
+
 CREATE TABLE IF NOT EXISTS books (
     id INTEGER PRIMARY KEY,
     code TEXT NOT NULL UNIQUE CHECK (length(trim(code)) > 0),
     title TEXT NOT NULL CHECK (length(trim(title)) > 0),
     author TEXT NOT NULL CHECK (length(trim(author)) > 0),
+    category_id INTEGER NOT NULL DEFAULT 1 REFERENCES categories (id) ON DELETE RESTRICT,
+    isbn TEXT NOT NULL DEFAULT '' CHECK (length(isbn) <= 32),
+    publisher TEXT NOT NULL DEFAULT '' CHECK (length(publisher) <= 100),
+    publish_year INTEGER CHECK (
+        publish_year IS NULL OR (
+            typeof(publish_year) = 'integer' AND publish_year BETWEEN 1000 AND 2100
+        )
+    ),
+    location TEXT NOT NULL DEFAULT '' CHECK (length(location) <= 64),
     total_count INTEGER NOT NULL CHECK (typeof(total_count) = 'integer' AND total_count >= 0),
     available_count INTEGER NOT NULL CHECK (
         typeof(available_count) = 'integer' AND available_count BETWEEN 0 AND total_count
@@ -20,7 +36,11 @@ CREATE TABLE IF NOT EXISTS users (
     display_name TEXT NOT NULL CHECK (length(trim(display_name)) > 0),
     password_hash TEXT NOT NULL CHECK (length(trim(password_hash)) > 0),
     role TEXT NOT NULL CHECK (role IN ('admin', 'reader')),
-    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
+    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    reader_card_no TEXT NOT NULL DEFAULT '' CHECK (length(reader_card_no) <= 32),
+    department TEXT NOT NULL DEFAULT '' CHECK (length(department) <= 50),
+    contact TEXT NOT NULL DEFAULT '' CHECK (length(contact) <= 64),
+    reader_type TEXT NOT NULL DEFAULT '普通读者' CHECK (length(reader_type) <= 20)
 );
 
 CREATE TABLE IF NOT EXISTS loans (
@@ -30,12 +50,17 @@ CREATE TABLE IF NOT EXISTS loans (
     borrowed_at TEXT NOT NULL CHECK (
         strftime('%Y-%m-%dT%H:%M:%SZ', borrowed_at, '+0 seconds') IS borrowed_at
     ),
+    due_at TEXT CHECK (
+        due_at IS NULL OR strftime('%Y-%m-%dT%H:%M:%SZ', due_at, '+0 seconds') IS due_at
+    ),
     returned_at TEXT CHECK (
         returned_at IS NULL OR (
             strftime('%Y-%m-%dT%H:%M:%SZ', returned_at, '+0 seconds') IS returned_at
             AND returned_at >= borrowed_at
         )
-    )
+    ),
+    operator_id INTEGER REFERENCES users (id) ON DELETE RESTRICT,
+    return_operator_id INTEGER REFERENCES users (id) ON DELETE RESTRICT
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS loans_one_open_per_reader_book

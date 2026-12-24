@@ -1,70 +1,99 @@
-# SQLite 数据库与借阅接口
+# 数据库与借还接口说明
 
-图书管理、读者端和登录模块共用同一个 SQLite 数据库连接。[建表脚本](../db/schema.sql)和[演示数据脚本](../db/demo-data.sql)可在空白 SQLite 库运行。
+本文描述三号负责的数据库持久化、借还业务和数据统计。界面通过 `CirculationService` 调用，不直接拼接借还相关的 SQL。
 
-## 表字段
+## 数据表约定
 
-| 表 | 字段与约定 |
-| --- | --- |
-| `books` | `id` 为整数主键。`code` 为唯一图书编号，界面可显示和搜索。`title`、`author` 为文本。`total_count`、`available_count` 为整数，满足 `0 ≤ available_count ≤ total_count`。`is_active` 为 `1` 时在架，`0` 时下架。 |
-| `users` | `id` 为整数主键。`username` 为唯一登录名。`display_name` 用于展示。`password_hash` 保存账号模块生成的 PBKDF2-SHA256 带盐哈希。`role` 为 `admin` 或 `reader`。`is_active` 为 `1` 时启用，`0` 时停用。 |
-| `loans` | `id` 为整数主键。`book_id` 对应 `books.id`，`reader_id` 对应 `users.id`。`borrowed_at` 为借出时间，`returned_at` 为归还时间。时间统一存 UTC 文本 `YYYY-MM-DDTHH:MM:SSZ`，界面可转换为本地时间。`returned_at` 为 `NULL` 表示未归还。 |
+完整建表脚本见 [schema.sql](../db/schema.sql)。程序启动时执行建表脚本，并对已有数据库做幂等补列与数据回填。
 
-- 每笔借阅对应一本书的一册。按书目统计时，可借量等于馆藏总量减去未归还笔数。建表约束检查库存范围，借还业务事务负责保持库存与记录一致。
-- 同一读者对同一书目最多有一笔未归还记录。归还后可以再次借阅，并新增一笔记录。
-- 下架和停用更新状态字段，历史借阅继续关联原主键。图书有未归还记录时暂缓下架，读者有未归还记录时暂缓停用。这两项检查分别由图书管理和账号管理负责。
-- 图书管理用 `available_count = 新馆藏总量 - 已借数量` 调整库存。已借数量为调整前的 `total_count - available_count`。先检查新总量足以覆盖已借数量，再在同一写事务内更新两个库存字段。
-
-## 借阅模块接口
-
-入口为 [CirculationService](../src/circulation/circulation_service.h)。登录模块提供带 `userId` 和 `role` 的 `UserSession`。
-
-| 接口 | 调用方 | 输入、结果和权限 |
+| 表 | 关键字段 | 说明 |
 | --- | --- | --- |
-| `borrowBook(session, bookId)` | 2 号 | 启用的读者传 `books.id`。图书在架且有库存时，扣 1 册并写入借阅记录，两项在同一事务提交。成功后刷新借阅列表可获取记录编号。 |
-| `returnBook(session, loanId)` | 2 号 | 启用的读者传 `loans.id`，只可归还自己尚未归还的记录。恢复 1 册库存和写入归还时间在同一事务提交。成功后可刷新界面。 |
-| `listLoans(session)` | 1、2 号 | 启用的管理员查看全馆记录，启用的读者查看自己的记录。建议返回记录 ID、图书内部 ID、图书编号、书名、读者 ID、读者显示名、借出时间和可空的归还时间。按借出时间降序排列，同一时间按记录 ID 降序排列。 |
+| `categories` | `id`、`name` | 图书分类字典，默认分类为 `1 = 未分类` |
+| `books` | `total_count`、`available_count`、`is_active` | 馆藏量与可借量；可借量不能为负，也不能超过馆藏量 |
+| `books` | `category_id`、`isbn`、`publisher`、`publish_year`、`location` | 分类、ISBN、出版社、出版年、馆藏位置；默认值分别为未分类、空、空、`NULL`、空 |
+| `users` | `reader_card_no`、`department`、`contact`、`reader_type` | 读者证号、院系部门、联系方式、读者类型；默认值分别为空、空、空、`普通读者` |
+| `loans` | `book_id`、`reader_id`、`borrowed_at`、`returned_at` | 借阅记录；`returned_at` 为空表示未归还 |
+| `loans` | `due_at`、`operator_id`、`return_operator_id` | 应还时间、借出经办人、归还经办人；`due_at` 为空时按借出时间加 30 天计算 |
 
-业务层根据 `session.userId` 读取当前账号，核对状态和角色。失败结果包含[固定错误码](../src/common/business_error.h)和可显示的提示。查询无记录时返回成功的空列表。
+约束与规则：
 
-## 初始化与演示
+- `loans.book_id` 关联 `books(id)`、`loans.reader_id` 关联 `users(id)`；经办人列也关联 `users(id)`，对应用户不能被物理删除。
+- 外键开启。部分唯一索引阻止同一读者同时借出同一种书两次。
+- 删除采用软删除：`books.is_active = 0` 表示下架，停用账号只改 `users.is_active = 0`，历史借阅记录保留。
+- 时间统一用 UTC ISO 8601 文本保存，界面展示时转为本地时间。
+- 任一书目馆藏总量与可借量之差，等于该书未归还笔数；该不变量由借还事务维护。
 
-连接 SQLite 后，在开启事务前执行 `PRAGMA foreign_keys = ON`，读取 `PRAGMA foreign_keys` 确认返回 `1`。正常启动初始化表结构，空白库提示创建管理员。`--demo` 在独立的空白库中一次性写入演示数据和演示账号哈希。应用按语句执行脚本，任一句失败就停止并回滚该事务。涉及用户输入的查询用参数绑定。
+## 已有数据库升级
 
-可用 `sqlite3` 命令行从项目根目录新建一个临时库，查看未经应用初始化的演示数据。`PRAGMA foreign_key_check` 应返回零行。
+`LibraryDatabase::open()` 在同一个初始化过程里执行建表脚本和 `migrateSchema()`：
 
-```text
-sqlite3 library-demo.sqlite3
-.bail on
-.read db/schema.sql
-.read db/demo-data.sql
-SELECT code, total_count, available_count, is_active FROM books ORDER BY id;
-PRAGMA foreign_key_check;
-.quit
+1. 通过 `PRAGMA table_info` 检查是否需要升级。需要升级的文件数据库先使用 SQLite `VACUUM INTO` 生成一致性备份 `<数据库文件>.pre-upgrade.bak`；若该文件已存在则依次使用 `.2`、`.3` 等后缀，不覆盖更早的备份。全新空库不需要备份。
+2. 通过 `PRAGMA table_info` 检查缺失列并在同一事务内执行 `ALTER TABLE ... ADD COLUMN`，因此迁移失败会整体回滚、成功后的再次打开可以重复执行而不重复备份。
+3. 为旧书目的 `category_id` 回填 `1`；旧用户资料列取默认值，其中旧读者 `reader_type` 为 `普通读者`。
+4. 旧借阅记录（包括已归还的历史记录）回填 `due_at = borrowed_at + 30 天`；经办人列保持 `NULL`，表示历史记录没有经办信息。
+5. 创建部分索引 `loans_due_open` 加速未归还记录的到期查询。
+
+升级不修改已有的借出时间、归还时间和库存数量，不删除任何记录。旧库升级后可以直接继续借书、还书、查询超期和统计。
+
+本次 `open()` 生成的备份路径可通过 `LibraryDatabase::lastBackupPath()` 取得（未升级时为空）。需要恢复升级前数据时，关闭程序，将数据库文件替换为对应的 `.pre-upgrade.bak` 文件后重新启动即可；备份文件本身仍是旧结构，重新打开时会再次走升级流程。备份失败时本次打开会报错并停止，不会在无备份的情况下修改旧库结构。
+
+## 借还服务
+
+入口为 [CirculationService](../src/circulation/circulation_service.h)。登录模块提供带 `userId`、`username`、`role`、`displayName` 的 `UserSession`。所有方法返回 `OperationResult`、`LoanListResult` 或 `StatisticsResult`，包含成功标志与业务错误码，界面按错误码或消息提示。
+
+| 方法 | 调用方 | 行为 |
+| --- | --- | --- |
+| `borrowBook(session, bookId)` | 读者端 | 读者给自己借书。图书在架且可借量大于 0、读者没有同书的未还记录时，扣 1 册并写入借阅记录；应还时间为当前 UTC 时间加 30 天。 |
+| `returnBook(session, loanId)` | 读者端 | 读者归还自己的未还记录。写入归还时间并恢复 1 册库存，两项在同一写事务提交。 |
+| `listLoans(session)` | 读者端 / 管理端 | 读者只看到自己的记录；管理员看到全部记录（按借出时间倒序、同时间按编号倒序）。每条记录含书目、读者、借还时间、应还时间、超期状态和经办人姓名。 |
+| `hasOutstandingLoans(session)` | 读者管理 | 判断该读者是否存在未归还记录，用于停用前检查。 |
+| `adminBorrowBook(session, readerId, bookId)` | 管理端 | 管理员为启用状态的读者代办借书。`session` 必须是管理员；记录 `operator_id = session.userId`；校验读者存在、角色为读者且未停用。 |
+| `adminReturnBook(session, loanId)` | 管理端 | 管理员代还任意未还记录并记录 `return_operator_id = session.userId`，不限制是否超期，不要求记录属于当前操作者。 |
+| `listOverdueLoans(session)` | 管理端 | 返回当前未归还且已过应还时间的记录，含 `isOverdue` 与 `overdueDays`。 |
+| `listOutstandingLoans(session, readerId = 0)` | 管理端 | 返回全部未归还记录；`readerId > 0` 时只返回该读者的未归还记录；`readerId < 0` 返回参数错误。 |
+| `getStatistics(session)` | 管理端 | 返回宏观统计，定义见下节。 |
+
+### 权限与事务
+
+- 借还写操作使用 `BEGIN IMMEDIATE` 事务，任一步失败整笔回滚，不会出现“库存已扣但无记录”或“已归还未回库存”的中间状态。
+- 读者接口会重新读取数据库中的账号，既检查会话角色，也检查账号仍存在、未停用且角色未变化。账号被停用后，旧会话立即失效。
+- 管理员专属接口拒绝读者会话；读者专属的借还接口拒绝管理员会话，管理员必须走代借代还接口，避免经办信息丢失。
+- 写操作只接受启用读者；读者不存在、读者已停用、图书下架、无库存、重复借同书均有独立错误码，不会误报成功。
+- 读者只能归还自己的记录，不能归还已归还记录；管理员重复代还同一记录也返回“已归还”。归还时间取当前时间与借出时间中的较晚者，避免时间异常造成负数时长。
+
+## 到期、超期与统计口径
+
+- **应还时间**：借出时写入 `borrowed_at + 30 天`。旧记录 `due_at` 为空时，读取时按同一规则回退计算，并在升级时回填。
+- **已归还记录**：不计入当前未还、超期和超期天数；归还后 `isOverdue = false`、`overdueDays = 0`。
+- **当前超期**：未归还且 `due_at < 当前 UTC 时间`。恰好到期不算超期。
+- **超期天数**：从应还时间到当前时间按天向上取整，不足一天按一天计；刚刚超过应还时间也为 1 天。
+- **借阅数量**：`totalBorrowCount` 为历史借阅记录总笔数，含已还和未还；`outstandingCount` 为当前未还笔数；`overdueCount` 为当前超期笔数。
+- **热门图书**：按借阅次数降序取前 5 本，次数相同按图书编号升序；每项含图书内部 ID、图书编号、书名、借阅次数。
+- **月度趋势**：按 UTC 借出月份分组；每行含月份 `YYYY-MM`、当月借出笔数和当月归还笔数（按 `returned_at` 所在月份统计）。没有活动的月份不补零，查询结果按月份升序。
+
+## 命令行复测示例
+
+PowerShell 中可以对演示库执行查询，检查借阅与应还时间：
+
+```powershell
+sqlite3 demo.sqlite3 "SELECT l.id, b.code, l.reader_id, l.borrowed_at, COALESCE(l.due_at, strftime('%Y-%m-%dT%H:%M:%SZ', l.borrowed_at, '+30 days')) AS due, l.returned_at, l.operator_id, l.return_operator_id FROM loans l JOIN books b ON b.id = l.book_id ORDER BY l.id;"
 ```
 
-也可以在项目根目录启动 Python 3，用内存库查看演示数据。
+SQLite 命令行不可用时，可用 Python 标准库读取：
 
-```python
-import sqlite3
-from pathlib import Path
-
-db = sqlite3.connect(":memory:")
-for filename in ("db/schema.sql", "db/demo-data.sql"):
-    db.executescript(Path(filename).read_text(encoding="utf-8"))
-print(db.execute("SELECT code, total_count, available_count, is_active FROM books ORDER BY id").fetchall())
-assert db.execute("PRAGMA foreign_key_check").fetchall() == []
-db.close()
+```powershell
+python -c "import sqlite3; c=sqlite3.connect('demo.sqlite3'); print(*c.execute('SELECT id, book_id, reader_id, borrowed_at, due_at, returned_at FROM loans ORDER BY id'), sep='\n')"
 ```
 
-| 图书 | 馆藏／可借 | 演示场景 |
-| --- | --- | --- |
-| `DEMO-001` 星港图书馆 | 2／1 | 演示读者甲已借 1 册，可用于检查重复借阅，演示读者乙仍有库存可借。 |
-| `DEMO-002` 松风拾页 | 1／0 | 演示读者乙已借出唯一一册，可检查无库存、归还后的库存恢复。 |
-| `DEMO-003` 旧城书房 | 1／1 | 图书已下架，原读者已停用，管理员仍能查到已归还的历史记录。 |
+## 演示数据
 
-空白演示库还会初始化 15 种金庸作品和 50 种世界名著，连同上面的 3 种书共 68 种、1,000 册。馆藏总数包含已下架的 1 册，2 册正处于借出状态。新增 65 种书可按中英文书名、作者检索。重复启动会继续使用原库中的馆藏和借阅记录。
+以 `--demo --database <新文件路径>` 启动时，初始库包含 68 种、1,000 册图书（含 1 种已下架）和 4 个演示账号，初始有 2 册未归还、1 笔已归还历史记录。演示读者资料、借阅应还时间及经办人见 [demo-data.sql](../db/demo-data.sql)。账号与登录步骤见 [启动与联调](../README.md#启动与联调)。
 
-SQL 演示数据还包含一位管理员，脚本中的哈希字段为占位值。应用以 `--demo` 初始化独立演示库时，为演示账号写入登录模块生成的带盐哈希。演示账号及启动方式见 [README](../README.md#启动与联调)。数据库文件、正式登录口令和真实个人信息留在公共仓库之外。
+| 账号 | 角色 | 读者资料 | 初始借阅 |
+| --- | --- | --- | --- |
+| `demo-admin` | 管理员 | — | 作为经办人办理 `DEMO-001` |
+| `reader-a` | 读者 | `T-2026-001`，信息工程学院，教师 | 借出 `DEMO-001`，未还 |
+| `reader-b` | 读者 | `T-2026-002`，外国语学院，研究生 | 借出 `DEMO-002`，未还 |
+| `demo-reader-disabled` | 读者 | 资料为空，普通读者 | 已归还 `DEMO-003`，账号已停用 |
 
-数据库设计、事务回滚场景与测试结果见[数据库模块验收记录](database-test-report.md)。
+具体密码与登录演示步骤统一在 [README 的启动与联调](../README.md#启动与联调) 中维护，本文不重复记录。

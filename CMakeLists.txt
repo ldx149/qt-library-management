@@ -95,7 +95,11 @@ add_executable(tst_circulation_rollback tests/circulation/tst_circulation_rollba
 target_link_libraries(tst_circulation_rollback PRIVATE library_core Qt6::Test)
 add_test(NAME circulation_rollback COMMAND tst_circulation_rollback)
 
-foreach(test_name catalog_service catalog_ui accounts library_integration reader demo_catalog circulation_rollback)
+add_executable(tst_circulation_due_statistics tests/circulation/tst_circulation_due_statistics.cpp resources.qrc)
+target_link_libraries(tst_circulation_due_statistics PRIVATE library_core Qt6::Test)
+add_test(NAME circulation_due_statistics COMMAND tst_circulation_due_statistics)
+
+foreach(test_name catalog_service catalog_ui accounts library_integration reader demo_catalog circulation_rollback circulation_due_statistics)
     set_tests_properties(${test_name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endforeach()
 

@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QSet>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QStringList>
@@ -103,6 +104,145 @@ bool executeScript(const QSqlDatabase &database, const QStringList &statements, 
     return true;
 }
 
+bool ensureColumn(const QSqlDatabase &database, const QString &table, const QString &column,
+                  const QString &definition, QString *error)
+{
+    QSqlQuery query(database);
+    if (!query.exec(QStringLiteral("PRAGMA table_info(%1)").arg(table))) {
+        return fail(error, QStringLiteral("无法读取表结构：%1").arg(query.lastError().text()));
+    }
+    while (query.next()) {
+        if (query.value(1).toString() == column) {
+            return true;
+        }
+    }
+    return execute(database, QStringLiteral("ALTER TABLE %1 ADD COLUMN %2 %3")
+                                .arg(table, column, definition), error);
+}
+
+// 建表脚本只负责空白库；旧库在这里补齐字段并回填数据。每个步骤均可在同一事务内重复执行。
+bool migrateSchema(const QSqlDatabase &database, QString *error)
+{
+    const struct ColumnUpgrade {
+        const char *table;
+        const char *column;
+        const char *definition;
+    } upgrades[] = {
+        {"books", "category_id", "INTEGER REFERENCES categories (id) ON DELETE RESTRICT"},
+        {"books", "isbn", "TEXT NOT NULL DEFAULT '' CHECK (length(isbn) <= 32)"},
+        {"books", "publisher", "TEXT NOT NULL DEFAULT '' CHECK (length(publisher) <= 100)"},
+        {"books", "publish_year", "INTEGER CHECK (publish_year IS NULL OR (typeof(publish_year) = 'integer' AND publish_year BETWEEN 1000 AND 2100))"},
+        {"books", "location", "TEXT NOT NULL DEFAULT '' CHECK (length(location) <= 64)"},
+        {"users", "reader_card_no", "TEXT NOT NULL DEFAULT '' CHECK (length(reader_card_no) <= 32)"},
+        {"users", "department", "TEXT NOT NULL DEFAULT '' CHECK (length(department) <= 50)"},
+        {"users", "contact", "TEXT NOT NULL DEFAULT '' CHECK (length(contact) <= 64)"},
+        {"users", "reader_type", "TEXT NOT NULL DEFAULT '普通读者' CHECK (length(reader_type) <= 20)"},
+        {"loans", "due_at", "TEXT"},
+        {"loans", "operator_id", "INTEGER REFERENCES users (id) ON DELETE RESTRICT"},
+        {"loans", "return_operator_id", "INTEGER REFERENCES users (id) ON DELETE RESTRICT"},
+    };
+    for (const auto &upgrade : upgrades) {
+        if (!ensureColumn(database, QString::fromLatin1(upgrade.table),
+                          QString::fromLatin1(upgrade.column),
+                          QString::fromUtf8(upgrade.definition), error)) {
+            return false;
+        }
+    }
+    return execute(database, QStringLiteral(
+                       "UPDATE books SET category_id = 1 WHERE category_id IS NULL"), error)
+        && execute(database, QStringLiteral(
+                       "UPDATE loans SET due_at = strftime('%Y-%m-%dT%H:%M:%SZ', borrowed_at, '+30 days') "
+                       "WHERE due_at IS NULL"), error)
+        && execute(database, QStringLiteral(
+                       "CREATE INDEX IF NOT EXISTS loans_due_open ON loans (due_at) "
+                       "WHERE returned_at IS NULL"), error);
+}
+
+bool needsSchemaUpgrade(const QSqlDatabase &database, bool *needed, QString *error)
+{
+    *needed = false;
+    QSqlQuery tables(database);
+    if (!tables.exec(QStringLiteral("SELECT name FROM sqlite_master WHERE type = 'table'"))) {
+        return fail(error, QStringLiteral("无法检查数据库版本：%1").arg(tables.lastError().text()));
+    }
+    QSet<QString> existing;
+    while (tables.next()) {
+        existing.insert(tables.value(0).toString());
+    }
+    const bool hasCoreTable = existing.contains(QStringLiteral("books"))
+        || existing.contains(QStringLiteral("users")) || existing.contains(QStringLiteral("loans"));
+    if (!hasCoreTable) {
+        return true; // 全新数据库只建表，不需要备份。
+    }
+    if (!existing.contains(QStringLiteral("categories"))) {
+        *needed = true;
+        return true;
+    }
+    const struct RequiredColumn {
+        const char *table;
+        const char *column;
+    } required[] = {
+        {"books", "category_id"}, {"books", "isbn"}, {"books", "publisher"},
+        {"books", "publish_year"}, {"books", "location"},
+        {"users", "reader_card_no"}, {"users", "department"}, {"users", "contact"},
+        {"users", "reader_type"},
+        {"loans", "due_at"}, {"loans", "operator_id"}, {"loans", "return_operator_id"},
+    };
+    for (const auto &entry : required) {
+        const QString table = QString::fromLatin1(entry.table);
+        if (!existing.contains(table)) {
+            continue;
+        }
+        QSqlQuery info(database);
+        if (!info.exec(QStringLiteral("PRAGMA table_info(%1)").arg(table))) {
+            return fail(error, QStringLiteral("无法检查数据库版本：%1").arg(info.lastError().text()));
+        }
+        bool found = false;
+        const QString column = QString::fromLatin1(entry.column);
+        while (info.next()) {
+            if (info.value(1).toString() == column) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            *needed = true;
+            return true;
+        }
+    }
+    return true;
+}
+
+QString nextBackupPath(const QString &databasePath)
+{
+    const QString base = QFileInfo(databasePath).absoluteFilePath()
+        + QStringLiteral(".pre-upgrade.bak");
+    if (!QFileInfo::exists(base)) {
+        return base;
+    }
+    for (int suffix = 2;; ++suffix) {
+        const QString candidate = base + QStringLiteral(".%1").arg(suffix);
+        if (!QFileInfo::exists(candidate)) {
+            return candidate;
+        }
+    }
+}
+
+bool createSqliteBackup(const QSqlDatabase &database, const QString &targetPath, QString *error)
+{
+    QString escaped = targetPath;
+    escaped.replace(QLatin1Char('\''), QStringLiteral("''"));
+    QSqlQuery query(database);
+    if (!query.exec(QStringLiteral("VACUUM INTO '%1'").arg(escaped))) {
+        return fail(error, QStringLiteral("数据库升级前备份失败：%1").arg(query.lastError().text()));
+    }
+    const QFileInfo backup(targetPath);
+    if (!backup.exists() || backup.size() <= 0) {
+        return fail(error, QStringLiteral("数据库升级前备份失败：未生成备份文件。"));
+    }
+    return true;
+}
+
 bool setDemoPassword(const QSqlDatabase &database, const QString &username, const QString &hash,
                      QString *error)
 {
@@ -128,6 +268,7 @@ LibraryDatabase::~LibraryDatabase()
 
 bool LibraryDatabase::open(const QString &databasePath, QString *error)
 {
+    m_lastBackupPath.clear();
     if (m_database.isOpen()) {
         return fail(error, QStringLiteral("数据库已打开。"));
     }
@@ -161,10 +302,25 @@ bool LibraryDatabase::open(const QString &databasePath, QString *error)
         return false;
     }
 
+    bool upgradeNeeded = false;
+    if (!needsSchemaUpgrade(m_database, &upgradeNeeded, error)) {
+        close();
+        return false;
+    }
+    if (upgradeNeeded && databasePath != QStringLiteral(":memory:")) {
+        const QString backupPath = nextBackupPath(databasePath);
+        if (!createSqliteBackup(m_database, backupPath, error)) {
+            close();
+            return false;
+        }
+        m_lastBackupPath = backupPath;
+    }
+
     const auto schema = readProvisioningScript(QStringLiteral(":/database/schema.sql"),
                                                QStringLiteral("BEGIN"), error);
     if (!schema || !writeTransaction(m_database, error, [&] {
-            return executeScript(m_database, *schema, error);
+            return executeScript(m_database, *schema, error)
+                && migrateSchema(m_database, error);
         })) {
         close();
         return false;
@@ -185,6 +341,11 @@ void LibraryDatabase::close()
 QSqlDatabase LibraryDatabase::database() const
 {
     return m_database;
+}
+
+QString LibraryDatabase::lastBackupPath() const
+{
+    return m_lastBackupPath;
 }
 
 std::optional<bool> LibraryDatabase::hasUsers(QString *error) const

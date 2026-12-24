@@ -18,7 +18,12 @@ struct LoanRecord {
     int readerId = 0;
     QString readerName;
     QString borrowedAt; // ISO 8601 本地时间，例如 2026-03-01T09:30:00
+    QString dueAt;      // 应还时间，ISO 8601 本地时间；旧记录按借出后 30 天补齐
     QString returnedAt; // 空表示未归还
+    bool isOverdue = false; // 仅未归还且已过应还时间时为 true
+    int overdueDays = 0;    // 当前超期天数，不足一天按一天计；未超期为 0
+    QString operatorName;      // 代办借出的管理员显示名；读者自助借阅为空
+    QString returnOperatorName; // 代办归还的管理员显示名；读者自助归还为空
 
     bool isReturned() const { return !returnedAt.isEmpty(); }
 };
