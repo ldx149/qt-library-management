@@ -1,19 +1,15 @@
 #include "reader_account_service.h"
 
 #include "account_repository.h"
+#include "account_rules.h"
 #include "password_hasher.h"
-
-#include <QRegularExpression>
 
 #include <algorithm>
 
 namespace {
-constexpr int kMinimumPasswordLength = 6;
-constexpr int kMaximumPasswordLength = 72;
-
 bool hasAdminAccess(const UserSession &session)
 {
-    return session.isValid() && session.isAdmin();
+    return session.isValidAdmin();
 }
 
 AccountOperationResult unauthorizedResult()
@@ -24,14 +20,11 @@ AccountOperationResult unauthorizedResult()
 
 QString validateIdentity(const QString &username, const QString &displayName)
 {
-    static const QRegularExpression usernamePattern(
-        QStringLiteral("^[A-Za-z0-9_.-]{3,32}$"));
-
-    if (!usernamePattern.match(username).hasMatch()) {
-        return QStringLiteral("用户名需为 3-32 位字母、数字、点、横线或下划线");
+    if (!AccountRules::isValidUsername(username)) {
+        return AccountRules::usernameRuleMessage();
     }
-    if (displayName.isEmpty() || displayName.size() > 50) {
-        return QStringLiteral("姓名不能为空且不能超过 50 个字符");
+    if (const QString error = AccountRules::displayNameError(displayName); !error.isEmpty()) {
+        return error;
     }
     return {};
 }
@@ -41,16 +34,74 @@ QString validatePassword(const QString &password, bool required)
     if (password.isEmpty()) {
         return required ? QStringLiteral("请输入初始密码") : QString();
     }
-    if (password.size() < kMinimumPasswordLength
-        || password.size() > kMaximumPasswordLength) {
-        return QStringLiteral("密码长度需为 6-72 个字符");
+    if (password.size() < AccountRules::kMinimumPasswordLength
+        || password.size() > AccountRules::kMaximumPasswordLength) {
+        return AccountRules::passwordRuleMessage();
     }
     return {};
 }
 
+ReaderProfileInput normalizeProfile(const ReaderProfileInput &profile)
+{
+    ReaderProfileInput normalized;
+    normalized.readerCardNo = profile.readerCardNo.trimmed();
+    normalized.department = profile.department.trimmed();
+    normalized.contact = profile.contact.trimmed();
+    normalized.readerType = profile.readerType.trimmed();
+    if (normalized.readerType.isEmpty()) {
+        normalized.readerType = AccountRules::defaultReaderType();
+    }
+    return normalized;
+}
+
+QString validateProfile(const ReaderProfileInput &profile)
+{
+    return AccountRules::readerProfileError(profile.readerCardNo, profile.department,
+                                            profile.contact, profile.readerType);
+}
+
+QString normalizedReaderType(const QString &value)
+{
+    const QString trimmed = value.trimmed();
+    return trimmed.isEmpty() ? AccountRules::defaultReaderType() : trimmed;
+}
+
 ReaderAccount toReaderAccount(const AccountRecord &record)
 {
-    return {record.id, record.username, record.displayName, record.isActive};
+    return {record.id,
+            record.username,
+            record.displayName,
+            record.isActive,
+            record.readerCardNo,
+            record.department,
+            record.contact,
+            normalizedReaderType(record.readerType)};
+}
+
+bool matchesFilter(const AccountRecord &record, const QString &filter)
+{
+    if (filter.isEmpty()) {
+        return true;
+    }
+    return record.username.contains(filter, Qt::CaseInsensitive)
+        || record.displayName.contains(filter, Qt::CaseInsensitive)
+        || record.readerCardNo.contains(filter, Qt::CaseInsensitive);
+}
+
+QList<ReaderAccount> toSortedReaders(QList<AccountRecord> records, const QString &filter)
+{
+    QList<ReaderAccount> readers;
+    for (const auto &record : records) {
+        if (!matchesFilter(record, filter)) {
+            continue;
+        }
+        readers.append(toReaderAccount(record));
+    }
+    std::sort(readers.begin(), readers.end(), [](const ReaderAccount &left,
+                                                  const ReaderAccount &right) {
+        return left.username.compare(right.username, Qt::CaseInsensitive) < 0;
+    });
+    return readers;
 }
 } // namespace
 
@@ -72,28 +123,27 @@ ReaderListResult ReaderAccountService::listReaders(const UserSession &session,
     }
 
     const QString filter = keyword.trimmed();
-    QList<ReaderAccount> readers;
-    for (const auto &record : m_repository.listReaders()) {
-        if (!filter.isEmpty()
-            && !record.username.contains(filter, Qt::CaseInsensitive)
-            && !record.displayName.contains(filter, Qt::CaseInsensitive)) {
-            continue;
-        }
-        readers.append(toReaderAccount(record));
+    return {true, AccountError::None, {}, toSortedReaders(m_repository.listReaders(), filter)};
+}
+
+ReaderListResult ReaderAccountService::listActiveReaders(const UserSession &session,
+                                                         const QString &keyword) const
+{
+    if (!hasAdminAccess(session)) {
+        const auto result = unauthorizedResult();
+        return {result.ok, result.error, result.message, {}};
     }
 
-    std::sort(readers.begin(), readers.end(), [](const ReaderAccount &left,
-                                                  const ReaderAccount &right) {
-        return left.username.compare(right.username, Qt::CaseInsensitive) < 0;
-    });
-
-    return {true, AccountError::None, {}, readers};
+    const QString filter = keyword.trimmed();
+    return {true, AccountError::None, {},
+            toSortedReaders(m_repository.listActiveReaders(), filter)};
 }
 
 AccountOperationResult ReaderAccountService::createReader(const UserSession &session,
                                                           const QString &username,
                                                           const QString &displayName,
-                                                          const QString &password)
+                                                          const QString &password,
+                                                          const ReaderProfileInput &profile)
 {
     if (!hasAdminAccess(session)) {
         return unauthorizedResult();
@@ -108,9 +158,18 @@ AccountOperationResult ReaderAccountService::createReader(const UserSession &ses
     if (const QString error = validatePassword(password, true); !error.isEmpty()) {
         return AccountOperationResult::failure(AccountError::InvalidInput, error);
     }
+    const ReaderProfileInput normalizedProfile = normalizeProfile(profile);
+    if (const QString error = validateProfile(normalizedProfile); !error.isEmpty()) {
+        return AccountOperationResult::failure(AccountError::InvalidInput, error);
+    }
     if (m_repository.findByUsername(normalizedUsername)) {
         return AccountOperationResult::failure(AccountError::UsernameTaken,
                                                QStringLiteral("该用户名已被使用"));
+    }
+    if (!normalizedProfile.readerCardNo.isEmpty()
+        && m_repository.findByReaderCardNo(normalizedProfile.readerCardNo)) {
+        return AccountOperationResult::failure(AccountError::ReaderCardTaken,
+                                               QStringLiteral("该读者证号已被使用"));
     }
 
     AccountRecord account;
@@ -119,6 +178,10 @@ AccountOperationResult ReaderAccountService::createReader(const UserSession &ses
     account.passwordHash = m_passwordHasher.hashPassword(password);
     account.role = UserRole::Reader;
     account.isActive = true;
+    account.readerCardNo = normalizedProfile.readerCardNo;
+    account.department = normalizedProfile.department;
+    account.contact = normalizedProfile.contact;
+    account.readerType = normalizedProfile.readerType;
     return m_repository.createReader(account);
 }
 
@@ -144,6 +207,22 @@ AccountOperationResult ReaderAccountService::updateReader(const UserSession &ses
     if (const QString error = validatePassword(input.newPassword, false); !error.isEmpty()) {
         return AccountOperationResult::failure(AccountError::InvalidInput, error);
     }
+    ReaderProfileInput profile;
+    profile.readerCardNo = input.readerCardNo;
+    profile.department = input.department;
+    profile.contact = input.contact;
+    profile.readerType = input.readerType;
+    const ReaderProfileInput normalizedProfile = normalizeProfile(profile);
+    if (const QString error = validateProfile(normalizedProfile); !error.isEmpty()) {
+        return AccountOperationResult::failure(AccountError::InvalidInput, error);
+    }
+    if (!normalizedProfile.readerCardNo.isEmpty()) {
+        const auto byCard = m_repository.findByReaderCardNo(normalizedProfile.readerCardNo);
+        if (byCard && byCard->id != input.id) {
+            return AccountOperationResult::failure(AccountError::ReaderCardTaken,
+                                                   QStringLiteral("该读者证号已被使用"));
+        }
+    }
 
     const auto sameUsername = m_repository.findByUsername(normalizedUsername);
     if (sameUsername && sameUsername->id != input.id) {
@@ -158,6 +237,10 @@ AccountOperationResult ReaderAccountService::updateReader(const UserSession &ses
     if (replacePassword) {
         updated.passwordHash = m_passwordHasher.hashPassword(input.newPassword);
     }
+    updated.readerCardNo = normalizedProfile.readerCardNo;
+    updated.department = normalizedProfile.department;
+    updated.contact = normalizedProfile.contact;
+    updated.readerType = normalizedProfile.readerType;
     return m_repository.updateReader(updated, replacePassword);
 }
 

@@ -10,8 +10,11 @@ public:
     explicit SqliteAccountRepository(const QSqlDatabase &database);
 
     std::optional<AccountRecord> findByUsername(const QString &username) const override;
+    std::optional<AccountRecord> findByReaderCardNo(
+        const QString &readerCardNo) const override;
     std::optional<AccountRecord> findById(int id) const override;
     QList<AccountRecord> listReaders() const override;
+    QList<AccountRecord> listActiveReaders() const override;
 
     AccountOperationResult createReader(const AccountRecord &account) override;
     AccountOperationResult updateReader(const AccountRecord &account,

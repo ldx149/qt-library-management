@@ -3,11 +3,18 @@ PRAGMA foreign_keys = ON;
 
 BEGIN IMMEDIATE;
 
-INSERT OR ROLLBACK INTO users (id, username, display_name, password_hash, role, is_active) VALUES
-    (1, 'demo-admin', '演示管理员', '!demo-login-unconfigured!', 'admin', 1),
-    (2, 'demo-reader-a', '演示读者甲', '!demo-login-unconfigured!', 'reader', 1),
-    (3, 'demo-reader-b', '演示读者乙', '!demo-login-unconfigured!', 'reader', 1),
-    (4, 'demo-reader-disabled', '已停用演示读者', '!demo-login-unconfigured!', 'reader', 0);
+INSERT OR ROLLBACK INTO users
+    (id, username, display_name, password_hash, role, is_active,
+     reader_card_no, department, contact, reader_type)
+VALUES
+    (1, 'demo-admin', '演示管理员', '!demo-login-unconfigured!', 'admin', 1,
+     '', '', '', '普通读者'),
+    (2, 'demo-reader-a', '演示读者甲', '!demo-login-unconfigured!', 'reader', 1,
+     'READER-0001', '信息工程学院', 'reader-a@demo.local', '普通读者'),
+    (3, 'demo-reader-b', '演示读者乙', '!demo-login-unconfigured!', 'reader', 1,
+     'READER-0002', '外国语学院', 'reader-b@demo.local', '普通读者'),
+    (4, 'demo-reader-disabled', '已停用演示读者', '!demo-login-unconfigured!', 'reader', 0,
+     '', '历史文化学院', '', '普通读者');
 
 INSERT OR ROLLBACK INTO books (id, code, title, author, total_count, available_count, is_active) VALUES
     (1, 'DEMO-001', '星港图书馆', '顾小舟', 2, 1, 1),

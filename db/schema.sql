@@ -20,7 +20,11 @@ CREATE TABLE IF NOT EXISTS users (
     display_name TEXT NOT NULL CHECK (length(trim(display_name)) > 0),
     password_hash TEXT NOT NULL CHECK (length(trim(password_hash)) > 0),
     role TEXT NOT NULL CHECK (role IN ('admin', 'reader')),
-    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
+    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    reader_card_no TEXT NOT NULL DEFAULT '' CHECK (length(reader_card_no) <= 32),
+    department TEXT NOT NULL DEFAULT '' CHECK (length(department) <= 50),
+    contact TEXT NOT NULL DEFAULT '' CHECK (length(contact) <= 64),
+    reader_type TEXT NOT NULL DEFAULT '普通读者' CHECK (length(reader_type) <= 20)
 );
 
 CREATE TABLE IF NOT EXISTS loans (

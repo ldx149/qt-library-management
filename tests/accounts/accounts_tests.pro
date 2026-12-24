@@ -9,12 +9,15 @@ TARGET = tst_accounts
 INCLUDEPATH += ../../src
 
 HEADERS += \
+    ../../src/accounts/account_rules.h \
     ../../src/accounts/account_repository.h \
     ../../src/accounts/account_types.h \
     ../../src/accounts/auth_service.h \
     ../../src/accounts/in_memory_account_repository.h \
     ../../src/accounts/password_hasher.h \
     ../../src/accounts/reader_account_service.h \
+    ../../src/accounts/registration_captcha.h \
+    ../../src/accounts/registration_service.h \
     ../../src/accounts/sqlite_account_repository.h
 
 SOURCES += \
@@ -24,4 +27,6 @@ SOURCES += \
     ../../src/accounts/in_memory_account_repository.cpp \
     ../../src/accounts/password_hasher.cpp \
     ../../src/accounts/reader_account_service.cpp \
+    ../../src/accounts/registration_captcha.cpp \
+    ../../src/accounts/registration_service.cpp \
     ../../src/accounts/sqlite_account_repository.cpp

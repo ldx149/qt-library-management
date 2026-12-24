@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QPair>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QStringList>
@@ -103,6 +104,47 @@ bool executeScript(const QSqlDatabase &database, const QStringList &statements, 
     return true;
 }
 
+// 旧版本的用户表只有登录所需列。新增的读者资料列在打开已有数据库时按需补齐，
+// 不重建 users 表，也不会影响历史借阅、账号或密码哈希。
+bool ensureReaderProfileColumns(const QSqlDatabase &database, QString *error)
+{
+    QStringList existingColumns;
+    QSqlQuery info(database);
+    if (!info.exec(QStringLiteral("PRAGMA table_info(users)"))) {
+        return fail(error, QStringLiteral("无法读取用户表结构：%1").arg(info.lastError().text()));
+    }
+    while (info.next()) {
+        existingColumns.append(info.value(1).toString());
+    }
+
+    const QList<QPair<QString, QString>> additions{
+        {QStringLiteral("reader_card_no"),
+         QStringLiteral("TEXT NOT NULL DEFAULT '' CHECK (length(reader_card_no) <= 32)")},
+        {QStringLiteral("department"),
+         QStringLiteral("TEXT NOT NULL DEFAULT '' CHECK (length(department) <= 50)")},
+        {QStringLiteral("contact"),
+         QStringLiteral("TEXT NOT NULL DEFAULT '' CHECK (length(contact) <= 64)")},
+        {QStringLiteral("reader_type"),
+         QStringLiteral("TEXT NOT NULL DEFAULT '普通读者' CHECK (length(reader_type) <= 20)")},
+    };
+    for (const auto &addition : additions) {
+        if (existingColumns.contains(addition.first)) {
+            continue;
+        }
+        if (!execute(database,
+                     QStringLiteral("ALTER TABLE users ADD COLUMN %1 %2")
+                         .arg(addition.first, addition.second),
+                     error)) {
+            return false;
+        }
+    }
+    // 非空读者证号唯一；空字符串表示资料未填写，不占用证号。
+    return execute(database,
+                   QStringLiteral("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_reader_card_no "
+                                  "ON users (reader_card_no) WHERE reader_card_no <> ''"),
+                   error);
+}
+
 bool setDemoPassword(const QSqlDatabase &database, const QString &username, const QString &hash,
                      QString *error)
 {
@@ -164,7 +206,8 @@ bool LibraryDatabase::open(const QString &databasePath, QString *error)
     const auto schema = readProvisioningScript(QStringLiteral(":/database/schema.sql"),
                                                QStringLiteral("BEGIN"), error);
     if (!schema || !writeTransaction(m_database, error, [&] {
-            return executeScript(m_database, *schema, error);
+            return executeScript(m_database, *schema, error)
+                && ensureReaderProfileColumns(m_database, error);
         })) {
         close();
         return false;
