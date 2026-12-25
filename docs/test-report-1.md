@@ -160,3 +160,36 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build-local.ps1 -Run
 | 长书名 / 作者 / 借阅编号可查看完整内容 | 所有书名、作者、编号单元格 tooltip 为完整文本；借阅记录编号、书名、读者、时间均有 tooltip；`realDemoCatalogShowsThousandCopyStats` 断言真实双语长标题 tooltip |
 | 重复编号、总量低于已借、有未还记录下架均有明确反馈 | 服务层用例 `addBookRejectsDuplicateCodeIgnoringCase`、`totalBelowBorrowedIsRejected`、`deactivateBlockedWhileLoanOpen`；界面状态栏 + 弹窗 |
 | 下架后历史借阅仍可查 | `deactivateAfterReturnKeepsHistory`（loans 行保留、管理员仍可取书）；借阅页数据源为 `listLoans` |
+
+## 10. 第三轮补全 A：管理员借还办理（2026-12-25）
+
+对应《功能补全报告》A 项：管理员端新增“借还办理”工作区（与只读借阅记录并列），代读者借出与归还，
+并在 `loans` 中记录经办人 `borrowed_by` / `returned_by`；旧库打开时自动补列。
+
+新增/修改：
+
+- `src/circulation/circulation_service.*`：新增 `adminBorrowBook(admin, readerId, bookId)`、
+  `adminReturnBook(admin, loanId)`；读者自助接口保持原语义，借还时写入经办人。
+- `src/catalog/admin_circulation_page.*`：管理员借还办理页（读者下拉、图书搜索、借出、未还记录、
+  全部未还记录勾选、归还确认）；读者列表经 `ReaderChoice` 适配器由 4 号 `ReaderAccountService` 提供。
+- `src/app/main_window.cpp`：管理员导航增加“借还办理”页签与快捷入口，切换页面时刷新。
+- `db/schema.sql` + `src/app/library_database.cpp`：`loans.borrowed_by/returned_by` 字段与旧库迁移。
+- `tests/circulation/tst_admin_circulation.cpp`：新增 4 个用例。
+
+用例：
+
+| 用例 | 验证点 | 结果 |
+| --- | --- | --- |
+| `adminCanBorrowAndReturnForReader` | 管理员为读者代借扣库存、`borrowed_by=管理员`；读者可见记录；代还恢复库存、`returned_by=管理员`；重复归还被拒 | 通过 |
+| `readerCannotUseAdminApi` | 读者调用 `adminBorrowBook` / `adminReturnBook` 返回 `PermissionDenied` | 通过 |
+| `rejectsInvalidTargets` | 停用读者、非读者目标、不存在读者/图书、下架图书、同读者重复在借均被拒 | 通过 |
+| `pageBorrowsAndRefreshes` | 页面只列启用读者；搜索并借出后图书可借量 16→15、未还记录 +1、状态提示“借出” | 通过 |
+
+真实程序截图（`--demo` 千册库，`demo-admin` 登录后进入“借还办理”）：
+
+![管理员借还办理](images/admin-circulation.png)
+
+本机结果（Windows 11 x64、Qt 6.12.0 mingw_64、MinGW GCC 13.1.0、CMake 3.30.5 + Ninja）：
+`tst_admin_circulation` 全部通过；CTest 中 `catalog_service`、`catalog_ui`、`accounts`、`reader`、
+`circulation_rollback`、`admin_circulation` 通过，`library_integration` / `demo_catalog` 因开发沙箱临时目录
+ACL 限制失败（与代码无关，见第 8 节第 7 条）。
