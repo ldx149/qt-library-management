@@ -51,6 +51,9 @@ tools/build-local.ps1         本机直连编译脚本（备用，见测试报�
 ```
 
 `loans` 表 1 号只读两个事实：记录存在、`returned_at` 是否为空（判断能否下架）。
+第三轮补全后 `loans` 增加 `borrowed_by`、`returned_by`（经办人，指向 `users.id`，可为空）：
+读者自助借还时经办人为本人，管理员代借代还时为管理员；旧库在 `LibraryDatabase::open`
+时自动 `ALTER TABLE` 补列。
 
 ## 4. 接口
 
@@ -123,6 +126,26 @@ LoanListResult result = loanQuery->listLoans(adminSession); // 管理员拿到�
 
 演示程序里的 `DemoTemporaryLoanQuery`（`tests/demo_app/main.cpp`）只是 3 号接口落地前的
 临时替身，联调时删除并注入 3 号的实现。
+
+### 管理员借还办理（功能补全 A）
+
+`src/catalog/admin_circulation_page.*` 提供管理员“借还办理”页，与只读的“借阅记录”并列：
+先选读者（只列启用读者），再按关键字选可借图书代借；归还从该读者未还记录（或勾选后全部未还记录）
+中选择。界面只调用服务层，不直接改库存或归还时间。
+
+新增的服务接口（`CirculationService`，仅管理员可调用）：
+
+```cpp
+OperationResult adminBorrowBook(const UserSession &admin, int readerId, int bookId);
+OperationResult adminReturnBook(const UserSession &admin, int loanId);
+```
+
+- 代借校验：管理员身份、目标用户存在且角色为 reader、账号启用、图书在架、有库存、同读者同书目无未还记录；
+  事务内同时扣库存与写 `loans`，并写 `borrowed_by = 管理员 id`。
+- 代还校验：管理员身份、记录存在且未归还；事务内恢复库存与写 `returned_at`，并写 `returned_by`。
+- 读者自助接口 `borrowBook` / `returnBook` 保持原语义，成功时同样记录经办人为本人。
+- 读者列表由 4 号的 `ReaderAccountService::listReaders(adminSession)` 提供，`MainWindow` 通过
+  `ReaderChoice` 适配器注入页面，页面不直接访问账号表。
 
 ## 7. 待确认
 

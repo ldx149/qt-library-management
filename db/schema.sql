@@ -35,7 +35,10 @@ CREATE TABLE IF NOT EXISTS loans (
             strftime('%Y-%m-%dT%H:%M:%SZ', returned_at, '+0 seconds') IS returned_at
             AND returned_at >= borrowed_at
         )
-    )
+    ),
+    -- 经办人：读者自助借还时即本人；管理员代借代还时为管理员账号。
+    borrowed_by INTEGER REFERENCES users (id) ON DELETE SET NULL,
+    returned_by INTEGER REFERENCES users (id) ON DELETE SET NULL
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS loans_one_open_per_reader_book

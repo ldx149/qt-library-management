@@ -29,6 +29,30 @@ bool execute(const QSqlDatabase &database, const QString &statement, QString *er
         || fail(error, QStringLiteral("数据库操作失败：%1").arg(query.lastError().text()));
 }
 
+bool hasColumn(const QSqlDatabase &database, const QString &table, const QString &column)
+{
+    QSqlQuery query(database);
+    if (!query.exec(QStringLiteral("PRAGMA table_info(%1)").arg(table)))
+        return false;
+    while (query.next()) {
+        if (query.value(1).toString().compare(column, Qt::CaseInsensitive) == 0)
+            return true;
+    }
+    return false;
+}
+
+// 旧库升级：schema.sql 使用 CREATE TABLE IF NOT EXISTS，不会给已有表补列。
+bool ensureColumn(const QSqlDatabase &database, const QString &table, const QString &column,
+                  const QString &definition, QString *error)
+{
+    if (hasColumn(database, table, column))
+        return true;
+    return execute(database,
+                   QStringLiteral("ALTER TABLE %1 ADD COLUMN %2 %3")
+                       .arg(table, column, definition),
+                   error);
+}
+
 template <typename Write>
 bool writeTransaction(const QSqlDatabase &database, QString *error, Write write)
 {
@@ -165,6 +189,19 @@ bool LibraryDatabase::open(const QString &databasePath, QString *error)
                                                QStringLiteral("BEGIN"), error);
     if (!schema || !writeTransaction(m_database, error, [&] {
             return executeScript(m_database, *schema, error);
+        })) {
+        close();
+        return false;
+    }
+
+    // 第三轮补全：为旧库补上借阅经办人字段（新库已由 schema.sql 建好）。
+    if (!writeTransaction(m_database, error, [&] {
+            return ensureColumn(m_database, QStringLiteral("loans"),
+                                QStringLiteral("borrowed_by"),
+                                QStringLiteral("INTEGER REFERENCES users (id)"), error)
+                && ensureColumn(m_database, QStringLiteral("loans"),
+                                QStringLiteral("returned_by"),
+                                QStringLiteral("INTEGER REFERENCES users (id)"), error);
         })) {
         close();
         return false;
