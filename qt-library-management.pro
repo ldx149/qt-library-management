@@ -26,6 +26,7 @@ HEADERS += \
     src/app/main_window.h \
     src/app/reader_service_adapter.h \
     src/catalog/admin_catalog_page.h \
+    src/catalog/admin_circulation_page.h \
     src/catalog/admin_loan_page.h \
     src/catalog/book_dialog.h \
     src/catalog/book_service.h \
@@ -59,6 +60,7 @@ SOURCES += \
     src/app/library_database.cpp \
     src/app/main_window.cpp \
     src/app/reader_service_adapter.cpp \
+    src/catalog/admin_circulation_page.cpp \
     src/catalog/admin_catalog_page.cpp \
     src/catalog/admin_loan_page.cpp \
     src/catalog/book_dialog.cpp \

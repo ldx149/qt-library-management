@@ -30,6 +30,30 @@ bool execute(const QSqlDatabase &database, const QString &statement, QString *er
         || fail(error, QStringLiteral("数据库操作失败：%1").arg(query.lastError().text()));
 }
 
+bool hasColumn(const QSqlDatabase &database, const QString &table, const QString &column)
+{
+    QSqlQuery query(database);
+    if (!query.exec(QStringLiteral("PRAGMA table_info(%1)").arg(table)))
+        return false;
+    while (query.next()) {
+        if (query.value(1).toString().compare(column, Qt::CaseInsensitive) == 0)
+            return true;
+    }
+    return false;
+}
+
+// 旧库升级：schema.sql 使用 CREATE TABLE IF NOT EXISTS，不会给已有表补列。
+bool ensureColumn(const QSqlDatabase &database, const QString &table, const QString &column,
+                  const QString &definition, QString *error)
+{
+    if (hasColumn(database, table, column))
+        return true;
+    return execute(database,
+                   QStringLiteral("ALTER TABLE %1 ADD COLUMN %2 %3")
+                       .arg(table, column, definition),
+                   error);
+}
+
 template <typename Write>
 bool writeTransaction(const QSqlDatabase &database, QString *error, Write write)
 {
@@ -104,22 +128,6 @@ bool executeScript(const QSqlDatabase &database, const QStringList &statements, 
     return true;
 }
 
-bool ensureColumn(const QSqlDatabase &database, const QString &table, const QString &column,
-                  const QString &definition, QString *error)
-{
-    QSqlQuery query(database);
-    if (!query.exec(QStringLiteral("PRAGMA table_info(%1)").arg(table))) {
-        return fail(error, QStringLiteral("无法读取表结构：%1").arg(query.lastError().text()));
-    }
-    while (query.next()) {
-        if (query.value(1).toString() == column) {
-            return true;
-        }
-    }
-    return execute(database, QStringLiteral("ALTER TABLE %1 ADD COLUMN %2 %3")
-                                .arg(table, column, definition), error);
-}
-
 // 建表脚本只负责空白库；旧库在这里补齐字段并回填数据。每个步骤均可在同一事务内重复执行。
 bool migrateSchema(const QSqlDatabase &database, QString *error)
 {
@@ -140,6 +148,8 @@ bool migrateSchema(const QSqlDatabase &database, QString *error)
         {"loans", "due_at", "TEXT"},
         {"loans", "operator_id", "INTEGER REFERENCES users (id) ON DELETE RESTRICT"},
         {"loans", "return_operator_id", "INTEGER REFERENCES users (id) ON DELETE RESTRICT"},
+        {"loans", "borrowed_by", "INTEGER REFERENCES users (id) ON DELETE SET NULL"},
+        {"loans", "returned_by", "INTEGER REFERENCES users (id) ON DELETE SET NULL"},
     };
     for (const auto &upgrade : upgrades) {
         if (!ensureColumn(database, QString::fromLatin1(upgrade.table),
@@ -153,6 +163,20 @@ bool migrateSchema(const QSqlDatabase &database, QString *error)
         && execute(database, QStringLiteral(
                        "UPDATE loans SET due_at = strftime('%Y-%m-%dT%H:%M:%SZ', borrowed_at, '+30 days') "
                        "WHERE due_at IS NULL"), error)
+        && execute(database, QStringLiteral(
+                       "UPDATE loans SET borrowed_by = COALESCE(borrowed_by, operator_id, reader_id) "
+                       "WHERE borrowed_by IS NULL"), error)
+        && execute(database, QStringLiteral(
+                       "UPDATE loans SET returned_by = COALESCE(returned_by, return_operator_id, reader_id) "
+                       "WHERE returned_at IS NOT NULL AND returned_by IS NULL"), error)
+        && execute(database, QStringLiteral(
+                       "UPDATE loans SET operator_id = borrowed_by "
+                       "WHERE operator_id IS NULL AND borrowed_by IS NOT NULL "
+                       "AND borrowed_by <> reader_id"), error)
+        && execute(database, QStringLiteral(
+                       "UPDATE loans SET return_operator_id = returned_by "
+                       "WHERE return_operator_id IS NULL AND returned_at IS NOT NULL "
+                       "AND returned_by IS NOT NULL AND returned_by <> reader_id"), error)
         && execute(database, QStringLiteral(
                        "CREATE INDEX IF NOT EXISTS loans_due_open ON loans (due_at) "
                        "WHERE returned_at IS NULL"), error);
@@ -187,6 +211,7 @@ bool needsSchemaUpgrade(const QSqlDatabase &database, bool *needed, QString *err
         {"users", "reader_card_no"}, {"users", "department"}, {"users", "contact"},
         {"users", "reader_type"},
         {"loans", "due_at"}, {"loans", "operator_id"}, {"loans", "return_operator_id"},
+        {"loans", "borrowed_by"}, {"loans", "returned_by"},
     };
     for (const auto &entry : required) {
         const QString table = QString::fromLatin1(entry.table);
@@ -325,6 +350,7 @@ bool LibraryDatabase::open(const QString &databasePath, QString *error)
         close();
         return false;
     }
+
     return true;
 }
 

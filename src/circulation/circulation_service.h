@@ -16,7 +16,8 @@ public:
     OperationResult borrowBook(const UserSession &session, int bookId);
     OperationResult returnBook(const UserSession &session, int loanId);
 
-    // 管理员代借代还（1 号管理端）；经办人记为当前管理员，读者账号只作为记录归属。
+    // 管理员代借代还（仅管理员可调用）：显式传入读者内部编号，
+    // 经办人记为当前管理员，读者账号只作为记录归属。
     OperationResult adminBorrowBook(const UserSession &session, int readerId, int bookId);
     OperationResult adminReturnBook(const UserSession &session, int loanId);
 

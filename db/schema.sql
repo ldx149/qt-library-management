@@ -59,8 +59,12 @@ CREATE TABLE IF NOT EXISTS loans (
             AND returned_at >= borrowed_at
         )
     ),
+    -- 管理员代办审计字段：仅管理员代借代还时写入，读者自助借还保持 NULL。
     operator_id INTEGER REFERENCES users (id) ON DELETE RESTRICT,
-    return_operator_id INTEGER REFERENCES users (id) ON DELETE RESTRICT
+    return_operator_id INTEGER REFERENCES users (id) ON DELETE RESTRICT,
+    -- 经办人：每次借还都记录，读者自助时即本人；管理员代办时为管理员账号。
+    borrowed_by INTEGER REFERENCES users (id) ON DELETE SET NULL,
+    returned_by INTEGER REFERENCES users (id) ON DELETE SET NULL
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS loans_one_open_per_reader_book

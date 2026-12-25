@@ -93,9 +93,9 @@ void TestLibraryIntegration::readerBorrowReturnAndAdminView()
     auto *adminPages = adminWindow.findChild<QStackedWidget *>(QStringLiteral("PageStack"));
     auto *allLoans = adminWindow.findChild<QTableWidget *>(QStringLiteral("loanTable"));
     QVERIFY(adminTabs && adminPages && allLoans);
-    QCOMPARE(adminTabs->count(), 3);
-    adminTabs->setCurrentIndex(2);
-    QCOMPARE(adminPages->currentIndex(), 2);
+    QCOMPARE(adminTabs->count(), 4);
+    adminTabs->setCurrentIndex(3);
+    QCOMPARE(adminPages->currentIndex(), 3);
     QCOMPARE(allLoans->rowCount(), 3);
 
     MainWindow readerWindow(reader.session, readerAccounts, catalog, circulation);
@@ -133,7 +133,7 @@ void TestLibraryIntegration::readerBorrowReturnAndAdminView()
     QCOMPARE(myLoans->model()->index(loanRow, LoanTableModel::ColStatus).data().toString(),
              QStringLiteral("未归还"));
     adminTabs->setCurrentIndex(1);
-    adminTabs->setCurrentIndex(2);
+    adminTabs->setCurrentIndex(3);
     QCOMPARE(allLoans->rowCount(), 4);
     QCOMPARE(adminLoanStatus(*allLoans, bookCode, reader.session.displayName), QStringLiteral("未归还"));
 
@@ -146,7 +146,7 @@ void TestLibraryIntegration::readerBorrowReturnAndAdminView()
                 .startsWith(QStringLiteral("已归还")));
     QCOMPARE(books->model()->index(0, BookTableModel::ColAvailable).data().toInt(), 1);
     adminTabs->setCurrentIndex(1);
-    adminTabs->setCurrentIndex(2);
+    adminTabs->setCurrentIndex(3);
     QCOMPARE(adminLoanStatus(*allLoans, bookCode, reader.session.displayName), QStringLiteral("已归还"));
 
     LibraryDatabase reopened;

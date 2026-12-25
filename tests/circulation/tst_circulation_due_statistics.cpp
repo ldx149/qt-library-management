@@ -91,6 +91,7 @@ private slots:
     void adminProxyPermissionsAndValidation();
     void dueDateOverdueBoundaryAndReturnStopsOverdue();
     void legacyDatabaseMigrationBackfillsDueDate();
+    void pr18DatabaseMigrationBackfillsOperatorFields();
     void statisticsAggregatesAcrossMonths();
 };
 
@@ -108,7 +109,7 @@ void TestCirculationDueStatistics::adminProxyBorrowAndReturnRecordsOperator()
 
     QSqlQuery persisted(database);
     QVERIFY(persisted.exec(QStringLiteral(
-        "SELECT id, borrowed_at, due_at, operator_id, return_operator_id FROM loans "
+        "SELECT id, borrowed_at, due_at, operator_id, return_operator_id, borrowed_by, returned_by FROM loans "
         "WHERE reader_id = 3 AND book_id = 1 AND returned_at IS NULL")));
     QVERIFY(persisted.next());
     const int loanId = persisted.value(0).toInt();
@@ -116,6 +117,8 @@ void TestCirculationDueStatistics::adminProxyBorrowAndReturnRecordsOperator()
     const QString dueRaw = persisted.value(2).toString();
     const int storedOperator = persisted.value(3).toInt();
     const bool storedReturnOperatorIsNull = persisted.value(4).isNull();
+    QCOMPARE(persisted.value(5).toInt(), admin.userId);
+    QVERIFY(persisted.value(6).isNull());
     QVERIFY(!persisted.next());
     const QDateTime borrowedAt = QDateTime::fromString(borrowedRaw, Qt::ISODate);
     const QDateTime dueAt = QDateTime::fromString(dueRaw, Qt::ISODate);
@@ -154,12 +157,15 @@ void TestCirculationDueStatistics::adminProxyBorrowAndReturnRecordsOperator()
     QCOMPARE(scalarInt(database, QStringLiteral("SELECT available_count FROM books WHERE id = 1")), 1);
     QSqlQuery afterReturn(database);
     QVERIFY(afterReturn.exec(QStringLiteral(
-        "SELECT returned_at IS NOT NULL, return_operator_id, operator_id FROM loans WHERE id = %1")
+        "SELECT returned_at IS NOT NULL, return_operator_id, operator_id, borrowed_by, returned_by "
+        "FROM loans WHERE id = %1")
                                     .arg(loanId)));
     QVERIFY(afterReturn.next());
     QCOMPARE(afterReturn.value(0).toInt(), 1);
     QCOMPARE(afterReturn.value(1).toInt(), admin.userId);
     QCOMPARE(afterReturn.value(2).toInt(), admin.userId);
+    QCOMPARE(afterReturn.value(3).toInt(), admin.userId);
+    QCOMPARE(afterReturn.value(4).toInt(), admin.userId);
     afterReturn.finish();
 
     const auto returnedRecord = loanById(circulation.listLoans(readerB), loanId);
@@ -217,7 +223,7 @@ void TestCirculationDueStatistics::adminProxyPermissionsAndValidation()
     QCOMPARE(circulation.adminReturnBook(admin, 0).error, BusinessError::InvalidArgument);
     QCOMPARE(circulation.adminBorrowBook(admin, 999, 1).error, BusinessError::NotFound);
     QCOMPARE(circulation.adminBorrowBook(admin, 3, 999).error, BusinessError::NotFound);
-    QCOMPARE(circulation.adminBorrowBook(admin, 1, 1).error, BusinessError::InvalidArgument);
+    QCOMPARE(circulation.adminBorrowBook(admin, 1, 1).error, BusinessError::PermissionDenied);
     QCOMPARE(circulation.adminBorrowBook(admin, 4, 1).error, BusinessError::AccountDisabled);
     QCOMPARE(circulation.adminBorrowBook(admin, 2, 3).error, BusinessError::BookInactive);
     QCOMPARE(circulation.adminBorrowBook(admin, 3, 2).error, BusinessError::DuplicateLoan);
@@ -361,7 +367,8 @@ void TestCirculationDueStatistics::legacyDatabaseMigrationBackfillsDueDate()
             QVERIFY2(tableHasColumn(database, QStringLiteral("users"), column), qPrintable(column));
         }
         for (const QString &column : {QStringLiteral("due_at"), QStringLiteral("operator_id"),
-                                      QStringLiteral("return_operator_id")}) {
+                                      QStringLiteral("return_operator_id"), QStringLiteral("borrowed_by"),
+                                      QStringLiteral("returned_by")}) {
             QVERIFY2(tableHasColumn(database, QStringLiteral("loans"), column), qPrintable(column));
         }
         QCOMPARE(scalarInt(database, QStringLiteral("SELECT COUNT(*) FROM categories WHERE id = 1 "
@@ -369,13 +376,20 @@ void TestCirculationDueStatistics::legacyDatabaseMigrationBackfillsDueDate()
         QCOMPARE(scalarInt(database, QStringLiteral("SELECT COUNT(*) FROM books WHERE category_id = 1")), 2);
         QCOMPARE(scalarInt(database, QStringLiteral("SELECT COUNT(*) FROM users WHERE reader_type = '普通读者'")), 2);
         QSqlQuery due(database);
-        QVERIFY(due.exec(QStringLiteral("SELECT id, due_at, operator_id, return_operator_id FROM loans ORDER BY id")));
+        QVERIFY(due.exec(QStringLiteral(
+            "SELECT id, due_at, operator_id, return_operator_id, borrowed_by, returned_by "
+            "FROM loans ORDER BY id")));
         QVERIFY(due.next());
         QCOMPARE(due.value(0).toInt(), 1);
         QCOMPARE(due.value(1).toString(), QStringLiteral("2026-12-01T00:00:00Z"));
         QVERIFY(due.value(2).isNull() && due.value(3).isNull());
+        QCOMPARE(due.value(4).toInt(), 2);
+        QVERIFY(due.value(5).isNull());
         QVERIFY(due.next());
         QCOMPARE(due.value(1).toString(), QStringLiteral("2026-10-31T00:00:00Z"));
+        QVERIFY(due.value(2).isNull() && due.value(3).isNull());
+        QCOMPARE(due.value(4).toInt(), 2);
+        QCOMPARE(due.value(5).toInt(), 2);
         QVERIFY(!due.next());
         QCOMPARE(scalarInt(database, QStringLiteral("SELECT COUNT(*) FROM pragma_integrity_check WHERE integrity_check = 'ok'")), 1);
         QCOMPARE(scalarInt(database, QStringLiteral("SELECT COUNT(*) FROM pragma_foreign_key_check")), 0);
@@ -430,6 +444,102 @@ void TestCirculationDueStatistics::legacyDatabaseMigrationBackfillsDueDate()
     QCOMPARE(scalarInt(restoredDatabase, QStringLiteral("SELECT COUNT(*) FROM users WHERE reader_type = '普通读者'")), 2);
     QCOMPARE(scalarInt(restoredDatabase, QStringLiteral(
         "SELECT COUNT(*) FROM loans WHERE id = 1 AND due_at = '2026-12-01T00:00:00Z'")), 1);
+}
+
+void TestCirculationDueStatistics::pr18DatabaseMigrationBackfillsOperatorFields()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("pr18.sqlite"));
+    const QString connectionName = QStringLiteral("pr18_seed_connection");
+    {
+        QSqlDatabase legacy = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connectionName);
+        legacy.setDatabaseName(path);
+        QVERIFY2(legacy.open(), qPrintable(legacy.lastError().text()));
+        const QStringList statements = {
+            QStringLiteral("CREATE TABLE books (id INTEGER PRIMARY KEY, code TEXT NOT NULL UNIQUE, "
+                           "title TEXT NOT NULL, author TEXT NOT NULL, total_count INTEGER NOT NULL, "
+                           "available_count INTEGER NOT NULL, is_active INTEGER NOT NULL DEFAULT 1)"),
+            QStringLiteral("CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE, "
+                           "display_name TEXT NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL, "
+                           "is_active INTEGER NOT NULL DEFAULT 1)"),
+            QStringLiteral("CREATE TABLE loans (id INTEGER PRIMARY KEY, book_id INTEGER NOT NULL, "
+                           "reader_id INTEGER NOT NULL, borrowed_at TEXT NOT NULL, returned_at TEXT, "
+                           "borrowed_by INTEGER REFERENCES users (id) ON DELETE SET NULL, "
+                           "returned_by INTEGER REFERENCES users (id) ON DELETE SET NULL)"),
+            QStringLiteral("INSERT INTO users VALUES "
+                           "(1, 'admin', '管理员', 'placeholder', 'admin', 1), "
+                           "(2, 'reader-a', '读者甲', 'placeholder', 'reader', 1), "
+                           "(3, 'reader-b', '读者乙', 'placeholder', 'reader', 1)"),
+            QStringLiteral("INSERT INTO books VALUES "
+                           "(1, 'PR18-001', '图书甲', '作者甲', 2, 1, 1), "
+                           "(2, 'PR18-002', '图书乙', '作者乙', 1, 1, 1), "
+                           "(3, 'PR18-003', '图书丙', '作者丙', 1, 1, 1)"),
+            QStringLiteral("INSERT INTO loans VALUES "
+                           "(1, 1, 2, '2026-11-20T00:00:00Z', NULL, 1, NULL), "
+                           "(2, 2, 3, '2026-11-10T00:00:00Z', '2026-11-15T00:00:00Z', 3, 1), "
+                           "(3, 3, 2, '2026-10-01T00:00:00Z', '2026-10-05T00:00:00Z', 2, 2)"),
+        };
+        for (const auto &statement : statements) {
+            QString error;
+            QVERIFY2(executeSql(legacy, statement, &error), qPrintable(error));
+        }
+        legacy.close();
+    }
+    QSqlDatabase::removeDatabase(connectionName);
+
+    LibraryDatabase storage;
+    QString error;
+    QVERIFY2(storage.open(path, &error), qPrintable(error));
+    QVERIFY2(!storage.lastBackupPath().isEmpty() && QFileInfo::exists(storage.lastBackupPath()),
+             qPrintable(storage.lastBackupPath()));
+    const auto database = storage.database();
+    for (const QString &column : {QStringLiteral("due_at"), QStringLiteral("operator_id"),
+                                  QStringLiteral("return_operator_id"), QStringLiteral("borrowed_by"),
+                                  QStringLiteral("returned_by")}) {
+        QVERIFY2(tableHasColumn(database, QStringLiteral("loans"), column), qPrintable(column));
+    }
+    QSqlQuery migrated(database);
+    QVERIFY(migrated.exec(QStringLiteral(
+        "SELECT id, due_at, operator_id, return_operator_id, borrowed_by, returned_by "
+        "FROM loans ORDER BY id")));
+    QVERIFY(migrated.next());
+    QCOMPARE(migrated.value(0).toInt(), 1);
+    QCOMPARE(migrated.value(1).toString(), QStringLiteral("2026-12-20T00:00:00Z"));
+    QCOMPARE(migrated.value(2).toInt(), 1);
+    QVERIFY(!migrated.value(2).isNull());
+    QVERIFY(migrated.value(3).isNull());
+    QCOMPARE(migrated.value(4).toInt(), 1);
+    QVERIFY(migrated.value(5).isNull());
+    QVERIFY(migrated.next());
+    QCOMPARE(migrated.value(0).toInt(), 2);
+    QCOMPARE(migrated.value(1).toString(), QStringLiteral("2026-12-10T00:00:00Z"));
+    QVERIFY(migrated.value(2).isNull());
+    QCOMPARE(migrated.value(3).toInt(), 1);
+    QVERIFY(!migrated.value(3).isNull());
+    QCOMPARE(migrated.value(4).toInt(), 3);
+    QCOMPARE(migrated.value(5).toInt(), 1);
+    QVERIFY(migrated.next());
+    QCOMPARE(migrated.value(0).toInt(), 3);
+    QCOMPARE(migrated.value(1).toString(), QStringLiteral("2026-10-31T00:00:00Z"));
+    QVERIFY(migrated.value(2).isNull() && migrated.value(3).isNull());
+    QCOMPARE(migrated.value(4).toInt(), 2);
+    QCOMPARE(migrated.value(5).toInt(), 2);
+    QVERIFY(!migrated.next());
+    QCOMPARE(scalarInt(database, QStringLiteral(
+        "SELECT COUNT(*) FROM pragma_integrity_check WHERE integrity_check = 'ok'")), 1);
+    QCOMPARE(scalarInt(database, QStringLiteral("SELECT COUNT(*) FROM pragma_foreign_key_check")), 0);
+
+    CirculationService circulation(database);
+    const UserSession legacyAdmin{1, QStringLiteral("admin"), UserRole::Admin,
+                                  QStringLiteral("管理员")};
+    const auto loans = circulation.listLoans(legacyAdmin);
+    QVERIFY2(loans.ok(), qPrintable(loans.message));
+    QCOMPARE(loans.loans.size(), 3);
+    QCOMPARE(loanById(loans, 1)->operatorName, QStringLiteral("管理员"));
+    QCOMPARE(loanById(loans, 2)->returnOperatorName, QStringLiteral("管理员"));
+    QVERIFY(loanById(loans, 3)->operatorName.isEmpty());
+    QVERIFY(loanById(loans, 3)->returnOperatorName.isEmpty());
 }
 
 void TestCirculationDueStatistics::statisticsAggregatesAcrossMonths()

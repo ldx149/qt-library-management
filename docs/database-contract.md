@@ -1,6 +1,6 @@
 # 数据库与借还接口说明
 
-本文描述三号负责的数据库持久化、借还业务和数据统计。界面通过 `CirculationService` 调用，不直接拼接借还相关的 SQL。
+本文描述数据库持久化、借还业务和数据统计。界面通过 `CirculationService` 调用，不直接拼接借还相关的 SQL。`loans` 同时保留管理员代办审计字段和每次借还的经办人字段。
 
 ## 数据表约定
 
@@ -13,11 +13,13 @@
 | `books` | `category_id`、`isbn`、`publisher`、`publish_year`、`location` | 分类、ISBN、出版社、出版年、馆藏位置；默认值分别为未分类、空、空、`NULL`、空 |
 | `users` | `reader_card_no`、`department`、`contact`、`reader_type` | 读者证号、院系部门、联系方式、读者类型；默认值分别为空、空、空、`普通读者` |
 | `loans` | `book_id`、`reader_id`、`borrowed_at`、`returned_at` | 借阅记录；`returned_at` 为空表示未归还 |
-| `loans` | `due_at`、`operator_id`、`return_operator_id` | 应还时间、借出经办人、归还经办人；`due_at` 为空时按借出时间加 30 天计算 |
+| `loans` | `due_at`、`operator_id`、`return_operator_id` | 应还时间；管理员代借或代还时分别记录经办管理员，读者自助借还时留空。`due_at` 为空时按借出时间加 30 天计算 |
+| `loans` | `borrowed_by`、`returned_by` | 每次借出、归还的经办人：读者自助时是本人，管理员代办时是管理员；尚未归还时 `returned_by` 为空 |
 
 约束与规则：
 
-- `loans.book_id` 关联 `books(id)`、`loans.reader_id` 关联 `users(id)`；经办人列也关联 `users(id)`，对应用户不能被物理删除。
+- `loans.book_id` 关联 `books(id)`、`loans.reader_id` 关联 `users(id)`。`operator_id`、`return_operator_id` 也关联 `users(id)` 并限制删除；`borrowed_by`、`returned_by` 关联 `users(id)`，被引用用户删除后置空，历史借阅仍保留。
+- 管理员代办时，`operator_id` 与 `borrowed_by`（归还时为 `return_operator_id` 与 `returned_by`）都记录该管理员；读者自助时 `operator_id` 类字段为 `NULL`，`borrowed_by` 或 `returned_by` 记录读者本人。
 - 外键开启。部分唯一索引阻止同一读者同时借出同一种书两次。
 - 删除采用软删除：`books.is_active = 0` 表示下架，停用账号只改 `users.is_active = 0`，历史借阅记录保留。
 - 时间统一用 UTC ISO 8601 文本保存，界面展示时转为本地时间。
@@ -30,8 +32,9 @@
 1. 通过 `PRAGMA table_info` 检查是否需要升级。需要升级的文件数据库先使用 SQLite `VACUUM INTO` 生成一致性备份 `<数据库文件>.pre-upgrade.bak`；若该文件已存在则依次使用 `.2`、`.3` 等后缀，不覆盖更早的备份。全新空库不需要备份。
 2. 通过 `PRAGMA table_info` 检查缺失列并在同一事务内执行 `ALTER TABLE ... ADD COLUMN`，因此迁移失败会整体回滚、成功后的再次打开可以重复执行而不重复备份。
 3. 为旧书目的 `category_id` 回填 `1`；旧用户资料列取默认值，其中旧读者 `reader_type` 为 `普通读者`。
-4. 旧借阅记录（包括已归还的历史记录）回填 `due_at = borrowed_at + 30 天`；经办人列保持 `NULL`，表示历史记录没有经办信息。
-5. 创建部分索引 `loans_due_open` 加速未归还记录的到期查询。
+4. 旧借阅记录（包括已归还的历史记录）回填 `due_at = borrowed_at + 30 天`；`borrowed_by` 优先保留已有值，否则依次取 `operator_id`、`reader_id`；已归还记录的 `returned_by` 优先保留已有值，否则依次取 `return_operator_id`、`reader_id`。
+5. 对已有通用经办列的旧库，若 `operator_id`、`return_operator_id` 为空且对应经办人不是读者本人，则分别用 `borrowed_by`、`returned_by` 回填，保留管理员代办的审计信息。完全早期的库没有经办信息时，`operator_id`、`return_operator_id` 保持 `NULL`，通用经办列回填为读者本人。
+6. 创建部分索引 `loans_due_open` 加速未归还记录的到期查询。
 
 升级不修改已有的借出时间、归还时间和库存数量，不删除任何记录。旧库升级后可以直接继续借书、还书、查询超期和统计。
 
@@ -43,12 +46,12 @@
 
 | 方法 | 调用方 | 行为 |
 | --- | --- | --- |
-| `borrowBook(session, bookId)` | 读者端 | 读者给自己借书。图书在架且可借量大于 0、读者没有同书的未还记录时，扣 1 册并写入借阅记录；应还时间为当前 UTC 时间加 30 天。 |
-| `returnBook(session, loanId)` | 读者端 | 读者归还自己的未还记录。写入归还时间并恢复 1 册库存，两项在同一写事务提交。 |
-| `listLoans(session)` | 读者端 / 管理端 | 读者只看到自己的记录；管理员看到全部记录（按借出时间倒序、同时间按编号倒序）。每条记录含书目、读者、借还时间、应还时间、超期状态和经办人姓名。 |
+| `borrowBook(session, bookId)` | 读者端 | 读者给自己借书。图书在架且可借量大于 0、读者没有同书的未还记录时，扣 1 册并写入借阅记录；应还时间为当前 UTC 时间加 30 天，`borrowed_by = session.userId`，`operator_id` 为空。 |
+| `returnBook(session, loanId)` | 读者端 | 读者归还自己的未还记录。写入归还时间、`returned_by = session.userId` 并恢复 1 册库存，`return_operator_id` 为空；归还更新与库存恢复在同一写事务提交。 |
+| `listLoans(session)` | 读者端 / 管理端 | 读者只看到自己的记录；管理员看到全部记录（按借出时间倒序、同时间按编号倒序）。每条记录含书目、读者、借还时间、应还时间、超期状态和管理员代办经办人姓名。 |
 | `hasOutstandingLoans(session)` | 读者管理 | 判断该读者是否存在未归还记录，用于停用前检查。 |
-| `adminBorrowBook(session, readerId, bookId)` | 管理端 | 管理员为启用状态的读者代办借书。`session` 必须是管理员；记录 `operator_id = session.userId`；校验读者存在、角色为读者且未停用。 |
-| `adminReturnBook(session, loanId)` | 管理端 | 管理员代还任意未还记录并记录 `return_operator_id = session.userId`，不限制是否超期，不要求记录属于当前操作者。 |
+| `adminBorrowBook(session, readerId, bookId)` | 管理端 | 管理员为启用状态的读者代办借书。`session` 必须是管理员；记录 `operator_id = borrowed_by = session.userId`；校验读者存在、角色为读者且未停用。 |
+| `adminReturnBook(session, loanId)` | 管理端 | 管理员代还任意未还记录，记录 `return_operator_id = returned_by = session.userId`，不限制是否超期，不要求记录属于当前操作者。 |
 | `listOverdueLoans(session)` | 管理端 | 返回当前未归还且已过应还时间的记录，含 `isOverdue` 与 `overdueDays`。 |
 | `listOutstandingLoans(session, readerId = 0)` | 管理端 | 返回全部未归还记录；`readerId > 0` 时只返回该读者的未归还记录；`readerId < 0` 返回参数错误。 |
 | `getStatistics(session)` | 管理端 | 返回宏观统计，定义见下节。 |
@@ -76,7 +79,7 @@
 PowerShell 中可以对演示库执行查询，检查借阅与应还时间：
 
 ```powershell
-sqlite3 demo.sqlite3 "SELECT l.id, b.code, l.reader_id, l.borrowed_at, COALESCE(l.due_at, strftime('%Y-%m-%dT%H:%M:%SZ', l.borrowed_at, '+30 days')) AS due, l.returned_at, l.operator_id, l.return_operator_id FROM loans l JOIN books b ON b.id = l.book_id ORDER BY l.id;"
+sqlite3 demo.sqlite3 "SELECT l.id, b.code, l.reader_id, l.borrowed_at, COALESCE(l.due_at, strftime('%Y-%m-%dT%H:%M:%SZ', l.borrowed_at, '+30 days')) AS due, l.returned_at, l.operator_id, l.return_operator_id, l.borrowed_by, l.returned_by FROM loans l JOIN books b ON b.id = l.book_id ORDER BY l.id;"
 ```
 
 SQLite 命令行不可用时，可用 Python 标准库读取：

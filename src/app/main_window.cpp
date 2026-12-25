@@ -3,6 +3,7 @@
 #include "accounts/reader_account_service.h"
 #include "accounts/reader_management_page.h"
 #include "catalog/admin_catalog_page.h"
+#include "catalog/admin_circulation_page.h"
 #include "catalog/admin_loan_page.h"
 #include "circulation/circulation_service.h"
 #include "image_backdrop_widget.h"
@@ -182,7 +183,7 @@ MainWindow::MainWindow(const UserSession &session,
     const QStringList headerLinkLabels =
         session.isAdmin()
             ? QStringList{QStringLiteral("读者服务"), QStringLiteral("馆藏资源"),
-                          QStringLiteral("借阅服务")}
+                          QStringLiteral("借还办理"), QStringLiteral("借阅服务")}
             : QStringList{QStringLiteral("馆藏查询"), QStringLiteral("我的借阅")};
     QList<QPushButton *> headerLinkButtons;
     auto *headerLinksLayout = new QHBoxLayout;
@@ -285,6 +286,26 @@ MainWindow::MainWindow(const UserSession &session,
                                                    QStringLiteral("图书列表"),
                                                    sidebarStack));
 
+        m_navigation->addTab(QStringLiteral("借还办理"));
+        auto *circulationPage = new AdminCirculationPage(
+            &catalogService, &circulationService, session,
+            [&readerAccountService, session]() {
+                QVector<ReaderChoice> choices;
+                const ReaderListResult readers = readerAccountService.listReaders(session);
+                for (const ReaderAccount &reader : readers.readers) {
+                    choices.append({reader.id, reader.username, reader.displayName,
+                                    reader.isActive});
+                }
+                return choices;
+            },
+            m_pages);
+        auto *circulationSection =
+            makeContentPage(QStringLiteral("借还办理"), circulationPage, m_pages);
+        m_pages->addWidget(circulationSection);
+        sidebarStack->addWidget(makeSectionSidebar(QStringLiteral("借阅服务"),
+                                                   QStringLiteral("借还办理"),
+                                                   sidebarStack));
+
         m_navigation->addTab(QStringLiteral("借阅记录"));
         auto *loanPage = new AdminLoanPage(&circulationService, session, m_pages);
         auto *loanSection = makeContentPage(QStringLiteral("借阅记录"), loanPage, m_pages);
@@ -293,12 +314,15 @@ MainWindow::MainWindow(const UserSession &session,
                                                    QStringLiteral("借阅记录"),
                                                    sidebarStack));
         connect(m_pages, &QStackedWidget::currentChanged, this,
-                [this, readerPage, catalogPage, catalogSection, loanPage, loanSection](int index) {
+                [this, readerPage, catalogPage, catalogSection, circulationPage,
+                 circulationSection, loanPage, loanSection](int index) {
                     QWidget *page = m_pages->widget(index);
                     if (page == readerPage)
                         readerPage->refresh();
                     else if (page == catalogSection)
                         catalogPage->refresh();
+                    else if (page == circulationSection)
+                        circulationPage->refresh();
                     else if (page == loanSection)
                         loanPage->refresh();
                 });
@@ -350,12 +374,13 @@ MainWindow::MainWindow(const UserSession &session,
     const QStringList quickLabels =
         session.isAdmin()
             ? QStringList{QStringLiteral("读者管理"), QStringLiteral("图书管理"),
-                          QStringLiteral("借阅记录")}
+                          QStringLiteral("借还办理"), QStringLiteral("借阅记录")}
             : QStringList{QStringLiteral("图书查询"), QStringLiteral("我的借阅")};
     const QList<QStyle::StandardPixmap> quickIcons =
         session.isAdmin()
             ? QList<QStyle::StandardPixmap>{QStyle::SP_FileDialogListView,
                                             QStyle::SP_FileDialogDetailedView,
+                                            QStyle::SP_DialogApplyButton,
                                             QStyle::SP_FileDialogContentsView}
             : QList<QStyle::StandardPixmap>{QStyle::SP_FileDialogContentsView,
                                             QStyle::SP_FileDialogDetailedView};

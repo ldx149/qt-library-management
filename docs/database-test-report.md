@@ -2,17 +2,17 @@
 
 ## 模块设计
 
-系统使用本地 SQLite 持久化保存书目、账号和借阅记录。`books` 记录馆藏总量、可借数量和在架状态，`loans` 通过图书 ID 与读者 ID 关联 `books` 和 `users`。归还时间为空表示尚未归还；`due_at` 记录应还时间，`operator_id` / `return_operator_id` 记录代办借还的管理员。任一书目的馆藏总量与可借量之差应等于该书的未归还笔数。
+系统使用本地 SQLite 持久化保存书目、账号和借阅记录。`books` 记录馆藏总量、可借数量和在架状态，`loans` 通过图书 ID 与读者 ID 关联 `books` 和 `users`。归还时间为空表示尚未归还；`due_at` 记录应还时间；`operator_id` / `return_operator_id` 只记录代办借还的管理员；`borrowed_by` / `returned_by` 记录每次借还的经办人，读者自助时即本人，管理员代办时即管理员。任一书目的馆藏总量与可借量之差应等于该书的未归还笔数。
 
-借书在同一写事务中扣减库存、插入借阅记录；还书在同一写事务中写入归还时间、恢复库存。管理员代借代还复用同一事务内核，并额外记录经办人。任一写入失败时整笔事务回滚。SQLite 外键保护记录关联，部分唯一索引阻止同一读者同时借出同一种书两次。
+借书在同一写事务中扣减库存、插入借阅记录；还书在同一写事务中写入归还时间、恢复库存。管理员代借代还复用同一事务内核，并同时记录管理员代办审计字段与通用经办人字段。任一写入失败时整笔事务回滚。SQLite 外键保护记录关联，部分唯一索引阻止同一读者同时借出同一种书两次。
 
 账号、图书扩展字段和旧库迁移的字段与口径见 [数据库与借还接口说明](database-contract.md)。
 
 ## 本次补齐的功能
 
-- **旧库无损升级与备份**：`LibraryDatabase::open()` 在升级旧库前用 `VACUUM INTO` 生成 `.pre-upgrade.bak` 备份，再幂等补齐分类表、图书的分类/ISBN/出版社/出版年/馆藏位置、读者证号/院系部门/联系方式/读者类型，以及借阅的应还时间/经办人字段；旧借阅按借出时间加 30 天回填应还时间，旧读者默认“普通读者”，不改变已有库存、借还时间和历史记录。
+- **旧库无损升级与备份**：`LibraryDatabase::open()` 在升级旧库前用 `VACUUM INTO` 生成 `.pre-upgrade.bak` 备份，再幂等补齐分类表、图书的分类/ISBN/出版社/出版年/馆藏位置、读者证号/院系部门/联系方式/读者类型，以及借阅的应还时间、管理员代办审计列和通用经办列；旧借阅按借出时间加 30 天回填应还时间，通用经办列按已有审计列或读者本人回填，已有通用经办列的库还会反推管理员代办审计列。旧读者默认“普通读者”，不改变已有库存、借还时间和历史记录。
 - **借阅到期与超期**：新借阅自动写入 30 天应还时间；读取旧记录时对空应还时间做同样的回退计算；提供管理员超期列表，返回超期状态与向上取整的超期天数，已归还记录不再计入超期。
-- **管理员代办借还**：`adminBorrowBook` 可为启用读者代借并记录经办人，`adminReturnBook` 可代还任意未还记录并记录归还经办人；读者接口与管理员接口权限隔离，停用账号的旧会话立即失效。
+- **管理员代办借还**：`adminBorrowBook` 可为启用读者代借并同时写入 `operator_id` / `borrowed_by`，`adminReturnBook` 可代还任意未还记录并同时写入 `return_operator_id` / `returned_by`；读者自助借还只写通用经办列。读者接口与管理员接口权限隔离，停用账号的旧会话立即失效。
 - **统计查询**：`getStatistics` 返回历史借阅总笔数、当前未还笔数、当前超期笔数、借阅次数前 5 的图书和按月份汇总的借出/归还趋势。
 
 ## 演示数据
@@ -21,11 +21,12 @@
 
 ## 测试结果
 
-本次分支 `feat/circulation-due-statistics` 在 Windows 11 x64、Qt 6.9.3、MinGW GCC 13.1.0、CMake + Ninja Release、Qt SQLite 驱动下重新配置、构建并运行全部测试：
+合并 `origin/main`（含管理员借还办理页）与本分支 `feat/circulation-due-statistics` 后，在 Windows 11 x64、Qt 6.9.3、MinGW GCC 13.1.0、CMake + Ninja Release、Qt SQLite 驱动下重新配置、构建并运行全部测试：
 
-- 构建成功，**CTest 8/8 全部通过**（原 7 组加新增 `circulation_due_statistics`）。
+- 构建成功，**CTest 9/9 全部通过**（原 7 组加 `circulation_due_statistics` 与 `admin_circulation`）。
 - `circulation_rollback`：6 passed，0 failed（4 个测试 + 2 个生命周期钩子）。
-- `circulation_due_statistics`：7 passed，0 failed（5 个测试 + 2 个生命周期钩子）。
+- `circulation_due_statistics`：8 passed，0 failed（6 个测试 + 2 个生命周期钩子）。
+- `admin_circulation`：6 passed，0 failed（4 个测试 + 2 个生命周期钩子）。
 
 | 场景 | 操作 | 实测结果 |
 | --- | --- | --- |
@@ -35,10 +36,11 @@
 | 读者还书失败回滚 | 模拟写入归还时间后恢复库存失败 | 可借量保持 0，归还时间仍为空；解除故障后重试成功，可借量回到 1 |
 | 管理员代借失败回滚 | 模拟管理员代借插入借阅记录失败 | 库存与记录数保持原值；重试成功后记录经办管理员、应还时间，归还经办人为空 |
 | 管理员代还失败回滚 | 模拟管理员代还恢复库存失败 | 可借量、归还时间、归还经办人均保持原值；重试成功后库存恢复并记录归还经办人 |
-| 管理员代借代还 | 管理员为演示读者借出 `DEMO-001`，读取记录后归还 | 应还时间等于借出时间加 30 天；`operator_id = 1`、`return_operator_id` 先为空后为 1；库存扣减与恢复正确；重复归还是“已归还”错误 |
+| 管理员代借代还 | 管理员为演示读者借出 `DEMO-001`，读取记录后归还 | 应还时间等于借出时间加 30 天；`operator_id = borrowed_by = 1`，`return_operator_id` 先为空后为 1，`returned_by` 先为空后为 1；库存扣减与恢复正确；重复归还是“已归还”错误 |
 | 代办权限与参数校验 | 读者调用管理接口、管理员调用读者接口、停用管理员、伪造会话角色、无效读者/图书/馆藏状态、重复借同书 | 分别返回权限、账号、参数、库存或重复借阅错误；失败后库存与记录数不变 |
 | 到期与超期边界 | 应还时间在 2 天后、超过 1 小时、超过 3 天 1 小时、空 `due_at` 的旧记录、归还超期记录 | 未到期不算超期；超过 1 小时为 1 天，超过 3 天 1 小时为 4 天；旧记录按 30 天回退；归还后不再超期且未还/超期计数同步减少 |
-| 旧库迁移与备份 | 用旧版三张表手工建库并写入旧账号与旧借阅，然后打开 | 自动生成 `.pre-upgrade.bak`，备份保持旧结构且含 2 位用户、2 笔借阅；升级后所有新列存在；分类回填为 1；旧读者类型为“普通读者”；两笔旧借阅的应还时间按借出时间加 30 天正确回填；经办人为空；完整性与外键检查通过；升级后可直接代借代还 |
+| 旧库迁移与备份 | 用旧版三张表手工建库并写入旧账号与旧借阅，然后打开 | 自动生成 `.pre-upgrade.bak`，备份保持旧结构且含 2 位用户、2 笔借阅；升级后所有新列存在；分类回填为 1；旧读者类型为“普通读者”；两笔旧借阅的应还时间按借出时间加 30 天正确回填；管理员代办审计列为空，`borrowed_by` 回填为读者 2，已还记录 `returned_by` 回填为读者 2；完整性与外键检查通过；升级后可直接代借代还 |
+| 合并前 main 旧库迁移 | 用已有 `borrowed_by` / `returned_by`、但没有到期与管理员代办审计列的库，写入管理员代借、管理员代还、读者自助各一笔后打开 | 自动备份并补齐 `due_at` / `operator_id` / `return_operator_id`；三笔应还时间均按借出时间加 30 天回填；管理员代借记录的 `borrowed_by` 回填 `operator_id`，管理员归还记录的 `returned_by` 回填 `return_operator_id`，读者自助的两列保持空；通用经办列保持原值；完整性与外键检查通过，借阅列表显示对应管理员代办姓名 |
 | 备份可恢复 | 将升级前备份复制到新位置并用 `LibraryDatabase::open()` 重新打开 | 备份副本可作为旧库正常升级；2 位用户和 2 笔借阅完整保留，旧读者默认类型与应还时间回填正确 |
 | 迁移幂等 | 对已升级数据库再次打开 | 不报错、不生成新备份；总数、应还时间和借出时间保持不变 |
 | 统计口径 | 空库查询；写入跨 4 个月的 8 笔借阅（含已还、未还、超期），再按管理员查询 | 空库全为 0 且列表为空；总借阅 8、未还 5、超期 5；热门前 5 本书按次数降序、次数相同按编号升序；月度趋势按月份升序且借出/归还月份分别统计；伪造读者会话查询被拒绝 |
@@ -52,7 +54,7 @@
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=C:/Qt/6.9.3/mingw_64
 cmake --build build
 ctest --test-dir build --output-on-failure
-ctest --test-dir build -R 'circulation_rollback|circulation_due_statistics' --output-on-failure
+ctest --test-dir build -R 'circulation_rollback|circulation_due_statistics|admin_circulation' --output-on-failure
 ```
 
-测试源文件见 [借还回滚测试](../tests/circulation/tst_circulation_rollback.cpp)、[到期与统计测试](../tests/circulation/tst_circulation_due_statistics.cpp) 和 [演示数据测试](../tests/integration/tst_demo_catalog.cpp)。
+测试源文件见 [借还回滚测试](../tests/circulation/tst_circulation_rollback.cpp)、[到期与统计测试](../tests/circulation/tst_circulation_due_statistics.cpp)、[管理员借还办理测试](../tests/circulation/tst_admin_circulation.cpp) 和 [演示数据测试](../tests/integration/tst_demo_catalog.cpp)。

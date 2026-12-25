@@ -155,14 +155,19 @@ OperationResult borrowInTransaction(const QSqlDatabase &database, int readerId, 
         return databaseError();
     query.finish();
 
+    // borrowed_by 记录每次借出的经办人（自助借阅即本人）；
+    // operator_id 只记录管理员代办，用于管理端代办审计展示。
+    const QVariant borrowedBy = operatorId.isNull() ? QVariant(readerId) : operatorId;
     query.prepare(QStringLiteral(
-        "INSERT INTO loans (book_id, reader_id, borrowed_at, due_at, operator_id) "
-        "VALUES (?, ?, ?, ?, ?)"));
+        "INSERT INTO loans "
+        "(book_id, reader_id, borrowed_at, due_at, operator_id, borrowed_by) "
+        "VALUES (?, ?, ?, ?, ?, ?)"));
     query.addBindValue(bookId);
     query.addBindValue(readerId);
     query.addBindValue(utcIso(now));
     query.addBindValue(utcIso(now.addDays(CirculationService::loanPeriodDays)));
     query.addBindValue(operatorId);
+    query.addBindValue(borrowedBy);
     if (!query.exec() || query.numRowsAffected() != 1)
         return databaseError();
     return OperationResult::success();
@@ -190,22 +195,20 @@ OperationResult returnInTransaction(const QSqlDatabase &database, int loanId, in
         return OperationResult::failure(BusinessError::AlreadyReturned,
                                         QStringLiteral("该借阅记录已归还"));
     const int bookId = query.value(0).toInt();
+    const int readerId = query.value(1).toInt();
     query.finish();
 
     // 系统时间回拨时，归还时间至少等于借出时间；逾期记录仍允许归还。
-    if (returnOperatorId.isNull()) {
-        query.prepare(QStringLiteral("UPDATE loans SET returned_at = MAX(borrowed_at, ?) "
-                                     "WHERE id = ? AND returned_at IS NULL"));
-        query.addBindValue(utcIso(now));
-        query.addBindValue(loanId);
-    } else {
-        query.prepare(QStringLiteral(
-            "UPDATE loans SET returned_at = MAX(borrowed_at, ?), return_operator_id = ? "
-            "WHERE id = ? AND returned_at IS NULL"));
-        query.addBindValue(utcIso(now));
-        query.addBindValue(returnOperatorId);
-        query.addBindValue(loanId);
-    }
+    // returned_by 记录每次归还的经办人（读者自助归还即本人）；
+    // return_operator_id 只记录管理员代办归还。
+    const QVariant returnedBy = returnOperatorId.isNull() ? QVariant(readerId) : returnOperatorId;
+    query.prepare(QStringLiteral(
+        "UPDATE loans SET returned_at = MAX(borrowed_at, ?), returned_by = ?, "
+        "return_operator_id = ? WHERE id = ? AND returned_at IS NULL"));
+    query.addBindValue(utcIso(now));
+    query.addBindValue(returnedBy);
+    query.addBindValue(returnOperatorId);
+    query.addBindValue(loanId);
     if (!query.exec() || query.numRowsAffected() != 1)
         return databaseError();
     query.finish();
@@ -359,7 +362,7 @@ OperationResult CirculationService::adminBorrowBook(const UserSession &session, 
         return readerQuery.lastError().isValid() ? databaseError()
             : OperationResult::failure(BusinessError::NotFound, QStringLiteral("未找到该读者"));
     if (readerQuery.value(0).toString() != QStringLiteral("reader"))
-        return OperationResult::failure(BusinessError::InvalidArgument,
+        return OperationResult::failure(BusinessError::PermissionDenied,
                                         QStringLiteral("只能为读者办理借阅"));
     if (!readerQuery.value(1).toBool())
         return OperationResult::failure(BusinessError::AccountDisabled,

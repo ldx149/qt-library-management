@@ -91,10 +91,11 @@ INSERT OR ROLLBACK INTO books (code, title, author, total_count, available_count
 SELECT code, title, author, copies, copies, 1 FROM catalog;
 
 INSERT OR ROLLBACK INTO loans
-    (id, book_id, reader_id, borrowed_at, due_at, returned_at, operator_id, return_operator_id) VALUES
-    (1, 1, 2, '2026-12-01T05:10:00Z', '2026-12-31T05:10:00Z', NULL, 1, NULL),
-    (2, 2, 3, '2026-12-01T05:15:00Z', '2026-12-31T05:15:00Z', NULL, NULL, NULL),
+    (id, book_id, reader_id, borrowed_at, due_at, returned_at,
+     operator_id, return_operator_id, borrowed_by, returned_by) VALUES
+    (1, 1, 2, '2026-12-01T05:10:00Z', '2026-12-31T05:10:00Z', NULL, 1, NULL, 1, NULL),
+    (2, 2, 3, '2026-12-01T05:15:00Z', '2026-12-31T05:15:00Z', NULL, NULL, NULL, 3, NULL),
     (3, 3, 4, '2026-11-30T05:00:00Z', '2026-12-30T05:00:00Z',
-     '2026-12-01T05:00:00Z', NULL, 1);
+     '2026-12-01T05:00:00Z', NULL, 1, 4, 1);
 
 COMMIT;

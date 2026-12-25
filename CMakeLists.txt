@@ -1,4 +1,4 @@
-﻿cmake_minimum_required(VERSION 3.21)
+cmake_minimum_required(VERSION 3.21)
 
 project(QtLibraryManagement LANGUAGES CXX)
 
@@ -48,6 +48,7 @@ add_library(library_core STATIC
     src/app/library_database.cpp
     src/app/main_window.cpp
     src/app/reader_service_adapter.cpp
+    src/catalog/admin_circulation_page.cpp
     src/circulation/circulation_service.cpp
     src/reader/booktablemodel.cpp
     src/reader/loantablemodel.cpp
@@ -99,7 +100,11 @@ add_executable(tst_circulation_due_statistics tests/circulation/tst_circulation_
 target_link_libraries(tst_circulation_due_statistics PRIVATE library_core Qt6::Test)
 add_test(NAME circulation_due_statistics COMMAND tst_circulation_due_statistics)
 
-foreach(test_name catalog_service catalog_ui accounts library_integration reader demo_catalog circulation_rollback circulation_due_statistics)
+add_executable(tst_admin_circulation tests/circulation/tst_admin_circulation.cpp resources.qrc)
+target_link_libraries(tst_admin_circulation PRIVATE library_core Qt6::Test)
+add_test(NAME admin_circulation COMMAND tst_admin_circulation)
+
+foreach(test_name catalog_service catalog_ui accounts library_integration reader demo_catalog circulation_rollback circulation_due_statistics admin_circulation)
     set_tests_properties(${test_name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endforeach()
 
