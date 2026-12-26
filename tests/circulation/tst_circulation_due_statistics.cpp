@@ -10,12 +10,12 @@
 #include <QtTest>
 
 namespace {
-const UserSession admin{1, QStringLiteral("demo-admin"), UserRole::Admin,
-                        QStringLiteral("演示管理员")};
-const UserSession readerA{2, QStringLiteral("demo-reader-a"), UserRole::Reader,
-                          QStringLiteral("演示读者甲")};
-const UserSession readerB{3, QStringLiteral("demo-reader-b"), UserRole::Reader,
-                          QStringLiteral("演示读者乙")};
+const UserSession admin{1, QStringLiteral("25334162"), UserRole::Admin,
+                        QStringLiteral("张永昌")};
+const UserSession readerA{2, QStringLiteral("25334044"), UserRole::Reader,
+                          QStringLiteral("洪祥")};
+const UserSession readerB{3, QStringLiteral("25334063"), UserRole::Reader,
+                          QStringLiteral("梁健飞")};
 
 QString utcIso(const QDateTime &time)
 {
@@ -133,7 +133,7 @@ void TestCirculationDueStatistics::adminProxyBorrowAndReturnRecordsOperator()
     const LoanRecord *record = loanById(readerLoans, loanId);
     QVERIFY(record);
     QCOMPARE(record->readerId, readerB.userId);
-    QCOMPARE(record->operatorName, QStringLiteral("演示管理员"));
+    QCOMPARE(record->operatorName, QStringLiteral("张永昌"));
     QVERIFY(record->returnOperatorName.isEmpty());
     QVERIFY(record->returnedAt.isEmpty());
     QCOMPARE(record->dueAt, dueAt.toLocalTime().toString(Qt::ISODate));
@@ -171,8 +171,8 @@ void TestCirculationDueStatistics::adminProxyBorrowAndReturnRecordsOperator()
     const auto returnedRecord = loanById(circulation.listLoans(readerB), loanId);
     QVERIFY(returnedRecord);
     QVERIFY(returnedRecord->isReturned());
-    QCOMPARE(returnedRecord->returnOperatorName, QStringLiteral("演示管理员"));
-    QCOMPARE(returnedRecord->operatorName, QStringLiteral("演示管理员"));
+    QCOMPARE(returnedRecord->returnOperatorName, QStringLiteral("张永昌"));
+    QCOMPARE(returnedRecord->operatorName, QStringLiteral("张永昌"));
     QVERIFY(!returnedRecord->isOverdue);
     QCOMPARE(returnedRecord->overdueDays, 0);
 
@@ -187,6 +187,10 @@ void TestCirculationDueStatistics::adminProxyPermissionsAndValidation()
     QSqlDatabase database;
     QVERIFY(openDemo(storage, database));
     CirculationService circulation(database);
+    QSqlQuery inactive(database);
+    QVERIFY(inactive.exec(QStringLiteral(
+        "INSERT INTO users (id, username, display_name, password_hash, role, is_active) "
+        "VALUES (5, 'disabled-test-reader', '停用测试读者', '!inactive-test!', 'reader', 0)")));
 
     QCOMPARE(circulation.adminBorrowBook(readerA, 3, 1).error, BusinessError::PermissionDenied);
     QCOMPARE(circulation.adminReturnBook(readerA, 2).error, BusinessError::PermissionDenied);
@@ -196,14 +200,14 @@ void TestCirculationDueStatistics::adminProxyPermissionsAndValidation()
     QCOMPARE(circulation.listOutstandingLoans(readerA).error, BusinessError::PermissionDenied);
     QCOMPARE(circulation.getStatistics(readerA).error, BusinessError::PermissionDenied);
 
-    const UserSession disabledAdmin{4, QStringLiteral("demo-reader-disabled"), UserRole::Admin, {}};
+    const UserSession disabledAdmin{5, QStringLiteral("disabled-test-reader"), UserRole::Admin, {}};
     QCOMPARE(circulation.adminBorrowBook(disabledAdmin, 2, 1).error,
              BusinessError::AccountDisabled);
     QCOMPARE(circulation.adminReturnBook(disabledAdmin, 2).error,
              BusinessError::AccountDisabled);
     QCOMPARE(circulation.getStatistics(disabledAdmin).error, BusinessError::AccountDisabled);
 
-    const UserSession forgedAdmin{2, QStringLiteral("demo-reader-a"), UserRole::Admin, {}};
+    const UserSession forgedAdmin{2, QStringLiteral("25334044"), UserRole::Admin, {}};
     QCOMPARE(circulation.adminBorrowBook(forgedAdmin, 3, 1).error,
              BusinessError::PermissionDenied);
     QCOMPARE(circulation.adminReturnBook(forgedAdmin, 2).error, BusinessError::PermissionDenied);
@@ -211,7 +215,7 @@ void TestCirculationDueStatistics::adminProxyPermissionsAndValidation()
     QCOMPARE(circulation.listOutstandingLoans(forgedAdmin).error,
              BusinessError::PermissionDenied);
     QCOMPARE(circulation.getStatistics(forgedAdmin).error, BusinessError::PermissionDenied);
-    const UserSession forgedReader{1, QStringLiteral("demo-admin"), UserRole::Reader, {}};
+    const UserSession forgedReader{1, QStringLiteral("25334162"), UserRole::Reader, {}};
     QCOMPARE(circulation.borrowBook(forgedReader, 1).error, BusinessError::PermissionDenied);
     QCOMPARE(circulation.returnBook(forgedReader, 2).error, BusinessError::PermissionDenied);
     QCOMPARE(circulation.listLoans(forgedReader).error, BusinessError::PermissionDenied);
@@ -224,7 +228,8 @@ void TestCirculationDueStatistics::adminProxyPermissionsAndValidation()
     QCOMPARE(circulation.adminBorrowBook(admin, 999, 1).error, BusinessError::NotFound);
     QCOMPARE(circulation.adminBorrowBook(admin, 3, 999).error, BusinessError::NotFound);
     QCOMPARE(circulation.adminBorrowBook(admin, 1, 1).error, BusinessError::PermissionDenied);
-    QCOMPARE(circulation.adminBorrowBook(admin, 4, 1).error, BusinessError::AccountDisabled);
+    QCOMPARE(circulation.adminBorrowBook(admin, 4, 1).error, BusinessError::PermissionDenied);
+    QCOMPARE(circulation.adminBorrowBook(admin, 5, 1).error, BusinessError::AccountDisabled);
     QCOMPARE(circulation.adminBorrowBook(admin, 2, 3).error, BusinessError::BookInactive);
     QCOMPARE(circulation.adminBorrowBook(admin, 3, 2).error, BusinessError::DuplicateLoan);
     QCOMPARE(circulation.adminBorrowBook(admin, 2, 2).error, BusinessError::NoStock);

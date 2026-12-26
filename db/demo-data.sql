@@ -1,4 +1,5 @@
--- 在已建表的空白演示库运行一次。账号仅作为借阅数据的测试身份。
+-- 在已建表的空白演示库运行一次。四个账号仅用于课程演示，密码由初始化代码
+-- 设为与用户名（学号）相同的高强度加盐哈希；请勿复用到其他系统。
 PRAGMA foreign_keys = ON;
 
 BEGIN IMMEDIATE;
@@ -6,13 +7,10 @@ BEGIN IMMEDIATE;
 INSERT OR ROLLBACK INTO users
     (id, username, display_name, password_hash, role, is_active,
      reader_card_no, department, contact, reader_type) VALUES
-    (1, 'demo-admin', '演示管理员', '!demo-login-unconfigured!', 'admin', 1, '', '', '', ''),
-    (2, 'demo-reader-a', '演示读者甲', '!demo-login-unconfigured!', 'reader', 1,
-     'T-2026-001', '信息工程学院', 'reader.a@example.com', '教师'),
-    (3, 'demo-reader-b', '演示读者乙', '!demo-login-unconfigured!', 'reader', 1,
-     'T-2026-002', '外国语学院', 'reader.b@example.com', '研究生'),
-    (4, 'demo-reader-disabled', '已停用演示读者', '!demo-login-unconfigured!', 'reader', 0,
-     '', '', '', '普通读者');
+    (1, '25334162', '张永昌', '!demo-login-unconfigured!', 'admin', 1, '', '', '', '普通读者'),
+    (2, '25334044', '洪祥', '!demo-login-unconfigured!', 'reader', 1, '', '', '', '普通读者'),
+    (3, '25334063', '梁健飞', '!demo-login-unconfigured!', 'reader', 1, '', '', '', '普通读者'),
+    (4, '24322075', '廖达雄', '!demo-login-unconfigured!', 'admin', 1, '', '', '', '普通读者');
 
 INSERT OR ROLLBACK INTO books (id, code, title, author, total_count, available_count, is_active) VALUES
     (1, 'DEMO-001', '星港图书馆', '顾小舟', 2, 1, 1),
@@ -95,7 +93,7 @@ INSERT OR ROLLBACK INTO loans
      operator_id, return_operator_id, borrowed_by, returned_by) VALUES
     (1, 1, 2, '2026-12-01T05:10:00Z', '2026-12-31T05:10:00Z', NULL, 1, NULL, 1, NULL),
     (2, 2, 3, '2026-12-01T05:15:00Z', '2026-12-31T05:15:00Z', NULL, NULL, NULL, 3, NULL),
-    (3, 3, 4, '2026-11-30T05:00:00Z', '2026-12-30T05:00:00Z',
-     '2026-12-01T05:00:00Z', NULL, 1, 4, 1);
+    (3, 3, 2, '2026-11-30T05:00:00Z', '2026-12-30T05:00:00Z',
+     '2026-12-01T05:00:00Z', NULL, 1, 2, 1);
 
 COMMIT;

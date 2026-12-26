@@ -1,4 +1,4 @@
-﻿// 读者端验收测试（2 号模块）
+// 读者端验收测试（2 号模块）
 //
 // 覆盖两层的两个关注点：
 //   1) 服务层：ReaderServiceAdapter 把 1 号 CatalogService / 3 号 CirculationService
@@ -32,10 +32,9 @@
 
 namespace {
 
-// db/demo-data.sql 里的固定演示账号
+// db/demo-data.sql 里的固定演示读者账号
 constexpr int kReaderAId = 2;
 constexpr int kReaderBId = 3;
-constexpr int kDisabledReaderId = 4;
 
 lib::UserSession makeReader(int userId, const QString &username, const QString &displayName)
 {
@@ -49,12 +48,12 @@ lib::UserSession makeReader(int userId, const QString &username, const QString &
 
 lib::UserSession readerA()
 {
-    return makeReader(kReaderAId, QStringLiteral("demo-reader-a"), QStringLiteral("演示读者甲"));
+    return makeReader(kReaderAId, QStringLiteral("25334044"), QStringLiteral("洪祥"));
 }
 
 lib::UserSession readerB()
 {
-    return makeReader(kReaderBId, QStringLiteral("demo-reader-b"), QStringLiteral("演示读者乙"));
+    return makeReader(kReaderBId, QStringLiteral("25334063"), QStringLiteral("梁健飞"));
 }
 
 QPushButton *buttonWithText(QWidget &widget, const QString &text)
@@ -362,8 +361,13 @@ void TestReader::returnRejectsForeignLoan()
 
 void TestReader::disabledReaderIsRejected()
 {
-    const auto session = makeReader(kDisabledReaderId, QStringLiteral("demo-reader-disabled"),
-                                    QStringLiteral("已停用演示读者"));
+    // 演示库不再预置停用账号；单独插入一个停用读者，继续覆盖服务层拦截。
+    QSqlQuery insert(m_storage->database());
+    QVERIFY(insert.exec(QStringLiteral(
+        "INSERT INTO users (id, username, display_name, password_hash, role, is_active) "
+        "VALUES (5, 'disabled-test-reader', '停用测试读者', '!inactive-test!', 'reader', 0)")));
+    const auto session =
+        makeReader(5, QStringLiteral("disabled-test-reader"), QStringLiteral("停用测试读者"));
     const auto result = m_adapter->borrowBook(session, 1);
     QVERIFY(!result.ok);
     QVERIFY(result.code == lib::ErrorCode::AccountInactive
@@ -438,8 +442,8 @@ void TestReader::borrowRefreshesBothPages()
     auto *borrow = buttonWithText(searchPage, QStringLiteral("借阅选中图书"));
     QVERIFY(books && loans && borrow);
 
-    // 读者甲本来就有 1 条未归还记录（DEMO-001）
-    QCOMPARE(loans->model()->rowCount(), 1);
+    // 读者甲有 1 条未归还（DEMO-001）和 1 条已归还历史（DEMO-003）。
+    QCOMPARE(loans->model()->rowCount(), 2);
 
     searchPage.search(QStringLiteral("TST-001"));
     const int row = rowForCode(*books->model(), BookTableModel::ColCode, QStringLiteral("TST-001"));
@@ -450,9 +454,9 @@ void TestReader::borrowRefreshesBothPages()
     QVERIFY(borrow->isEnabled());
     borrow->click();
 
-    // 查书页库存 -1，我的借阅多出一条未归还
+    // 查书页库存 -1，我的借阅多出一条未归还（含历史共 3 条）
     QCOMPARE(books->model()->index(row, BookTableModel::ColAvailable).data().toInt(), 1);
-    QCOMPARE(loans->model()->rowCount(), 2);
+    QCOMPARE(loans->model()->rowCount(), 3);
     const int loanRow = rowForCode(*loans->model(), LoanTableModel::ColCode, QStringLiteral("TST-001"));
     QVERIFY(loanRow >= 0);
     QCOMPARE(loans->model()->index(loanRow, LoanTableModel::ColStatus).data().toString(),

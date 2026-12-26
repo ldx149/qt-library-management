@@ -14,12 +14,12 @@
 
 namespace {
 
-const UserSession adminSession{1, QStringLiteral("demo-admin"), UserRole::Admin,
-                               QStringLiteral("演示管理员")};
-const UserSession readerASession{2, QStringLiteral("demo-reader-a"), UserRole::Reader,
-                                 QStringLiteral("演示读者甲")};
-const UserSession readerBSession{3, QStringLiteral("demo-reader-b"), UserRole::Reader,
-                                 QStringLiteral("演示读者乙")};
+const UserSession adminSession{1, QStringLiteral("25334162"), UserRole::Admin,
+                               QStringLiteral("张永昌")};
+const UserSession readerASession{2, QStringLiteral("25334044"), UserRole::Reader,
+                                 QStringLiteral("洪祥")};
+const UserSession readerBSession{3, QStringLiteral("25334063"), UserRole::Reader,
+                                 QStringLiteral("梁健飞")};
 
 int bookIdByCode(const QSqlDatabase &database, const QString &code)
 {
@@ -141,11 +141,17 @@ void TestAdminCirculation::rejectsInvalidTargets()
     const int bookId = bookIdByCode(database, QStringLiteral("JINYONG-003"));
     QVERIFY(bookId > 0);
 
-    // 停用读者
-    QCOMPARE(circulation.adminBorrowBook(adminSession, 4, bookId).error,
+    // 停用读者不再属于演示身份，由测试单独插入，继续覆盖停用拦截。
+    QSqlQuery insert(database);
+    QVERIFY(insert.exec(QStringLiteral(
+        "INSERT INTO users (id, username, display_name, password_hash, role, is_active) "
+        "VALUES (5, 'disabled-test-reader', '停用测试读者', '!inactive-test!', 'reader', 0)")));
+    QCOMPARE(circulation.adminBorrowBook(adminSession, 5, bookId).error,
              BusinessError::AccountDisabled);
-    // 目标不是读者
+    // 目标不是读者；演示库里的两位管理员都不能成为代借对象。
     QCOMPARE(circulation.adminBorrowBook(adminSession, 1, bookId).error,
+             BusinessError::PermissionDenied);
+    QCOMPARE(circulation.adminBorrowBook(adminSession, 4, bookId).error,
              BusinessError::PermissionDenied);
     // 不存在的读者
     QCOMPARE(circulation.adminBorrowBook(adminSession, 9999, bookId).error,
@@ -176,9 +182,9 @@ void TestAdminCirculation::pageBorrowsAndRefreshes()
 
     const AdminCirculationPage::ReaderProvider provider = []() {
         return QVector<ReaderChoice>{
-            {2, QStringLiteral("demo-reader-a"), QStringLiteral("演示读者甲"), true},
-            {3, QStringLiteral("demo-reader-b"), QStringLiteral("演示读者乙"), true},
-            {4, QStringLiteral("demo-reader-disabled"), QStringLiteral("已停用演示读者"), false},
+            {2, QStringLiteral("25334044"), QStringLiteral("洪祥"), true},
+            {3, QStringLiteral("25334063"), QStringLiteral("梁健飞"), true},
+            {5, QStringLiteral("disabled-test-reader"), QStringLiteral("停用测试读者"), false},
         };
     };
 
@@ -199,13 +205,13 @@ void TestAdminCirculation::pageBorrowsAndRefreshes()
 
     // 只列出启用读者
     QCOMPARE(readerCombo->count(), 2);
-    readerCombo->setCurrentIndex(1); // demo-reader-b (已有 1 笔未还)
+    readerCombo->setCurrentIndex(1); // 梁健飞 25334063（已有 1 笔未还）
 
     keyword->setText(QStringLiteral("JINYONG-004"));
     searchButton->click();
     QCOMPARE(bookTable->rowCount(), 1);
     QCOMPARE(bookTable->item(0, 3)->text(), QStringLiteral("16"));
-    QCOMPARE(loanTable->rowCount(), 1); // demo-reader-b 初始未还 1 笔
+    QCOMPARE(loanTable->rowCount(), 1); // 梁健飞初始未还 1 笔
 
     bookTable->selectRow(0);
     QVERIFY(borrowButton->isEnabled());

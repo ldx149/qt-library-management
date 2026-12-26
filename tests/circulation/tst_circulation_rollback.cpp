@@ -8,9 +8,9 @@
 
 namespace {
 constexpr int demoReaderId = 3;
-const UserSession demoReader{demoReaderId, QStringLiteral("demo-reader-b"), UserRole::Reader, {}};
-const UserSession demoAdmin{1, QStringLiteral("demo-admin"), UserRole::Admin,
-                            QStringLiteral("演示管理员")};
+const UserSession demoReader{demoReaderId, QStringLiteral("25334063"), UserRole::Reader, {}};
+const UserSession demoAdmin{1, QStringLiteral("25334162"), UserRole::Admin,
+                            QStringLiteral("张永昌")};
 
 int scalarInt(const QSqlDatabase &database, const QString &sql)
 {

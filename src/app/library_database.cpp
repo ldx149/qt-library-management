@@ -12,6 +12,8 @@
 #include <QUuid>
 #include <QVariant>
 
+#include <iterator>
+
 namespace {
 constexpr int demoApplicationId = 0x5154444d; // QTDM
 
@@ -299,6 +301,109 @@ bool setDemoPassword(const QSqlDatabase &database, const QString &username, cons
     }
     return true;
 }
+
+struct DemoAccountUpgrade {
+    int id;
+    const char *legacyUsername;
+    const char *username;
+    const char *displayName;
+    const char *role;
+    int isActive;
+};
+
+constexpr DemoAccountUpgrade demoAccountUpgrades[] = {
+    {1, "demo-admin", "25334162", "张永昌", "admin", 1},
+    {2, "demo-reader-a", "25334044", "洪祥", "reader", 1},
+    {3, "demo-reader-b", "25334063", "梁健飞", "reader", 1},
+    {4, "demo-reader-disabled", "24322075", "廖达雄", "admin", 1},
+};
+
+// 旧版演示库已经写入 application_id，但仍使用旧的四个演示身份。升级时保留
+// 原有 id 与业务数据，让外键和借阅历史继续有效；完成后旧用户名不再存在，
+// 因此重复启动只会返回成功，不会覆盖之后修改的密码或资料。
+bool upgradeLegacyDemoAccounts(const QSqlDatabase &database, const PasswordHasher &passwordHasher,
+                               QString *error)
+{
+    int legacyAccounts = 0;
+    for (const auto &account : demoAccountUpgrades) {
+        QSqlQuery check(database);
+        if (!check.prepare(QStringLiteral(
+                "SELECT 1 FROM users WHERE id = ? AND username = ?"))) {
+            return fail(error, QStringLiteral("无法检查演示账号：%1")
+                                   .arg(check.lastError().text()));
+        }
+        check.addBindValue(account.id);
+        check.addBindValue(QString::fromUtf8(account.legacyUsername));
+        if (!check.exec()) {
+            return fail(error, QStringLiteral("无法检查演示账号：%1")
+                                   .arg(check.lastError().text()));
+        }
+        if (check.next()) {
+            ++legacyAccounts;
+        }
+    }
+    if (legacyAccounts == 0) {
+        return true; // 已是当前演示账号，或由调用方自行维护的其他演示库。
+    }
+    if (legacyAccounts != static_cast<int>(std::size(demoAccountUpgrades))) {
+        return fail(error, QStringLiteral("旧版演示账号不完整，无法自动更新演示身份。"));
+    }
+
+    for (const auto &account : demoAccountUpgrades) {
+        const QString username = QString::fromUtf8(account.username);
+        QSqlQuery collision(database);
+        if (!collision.prepare(QStringLiteral(
+                "SELECT 1 FROM users WHERE username = ? AND id <> ?"))) {
+            return fail(error, QStringLiteral("无法检查演示用户名：%1")
+                                   .arg(collision.lastError().text()));
+        }
+        collision.addBindValue(username);
+        collision.addBindValue(account.id);
+        if (!collision.exec()) {
+            return fail(error, QStringLiteral("无法检查演示用户名：%1")
+                                   .arg(collision.lastError().text()));
+        }
+        if (collision.next()) {
+            return fail(error, QStringLiteral("无法更新演示账号：用户名 %1 已被其他账号占用。")
+                                   .arg(username));
+        }
+    }
+
+    // 原 4 号是停用读者，只可能持有已归还的历史记录。新 4 号将是管理员，
+    // 因此把这段借阅历史归到仍为读者的 2 号，并同步自助借还的经办人字段。
+    QSqlQuery reassign(database);
+    if (!reassign.exec(QStringLiteral(
+            "UPDATE loans SET reader_id = 2, "
+            "borrowed_by = CASE WHEN borrowed_by = 4 THEN 2 ELSE borrowed_by END, "
+            "returned_by = CASE WHEN returned_by = 4 THEN 2 ELSE returned_by END "
+            "WHERE reader_id = 4"))) {
+        return fail(error, QStringLiteral("无法迁移旧演示借阅历史：%1")
+                               .arg(reassign.lastError().text()));
+    }
+
+    for (const auto &account : demoAccountUpgrades) {
+        const QString username = QString::fromUtf8(account.username);
+        QSqlQuery update(database);
+        if (!update.prepare(QStringLiteral(
+                "UPDATE users SET username = ?, display_name = ?, password_hash = ?, "
+                "role = ?, is_active = ?, reader_card_no = '', department = '', contact = '', "
+                "reader_type = '普通读者' WHERE id = ? AND username = ?"))) {
+            return fail(error, QStringLiteral("无法更新演示账号：%1")
+                                   .arg(update.lastError().text()));
+        }
+        update.addBindValue(username);
+        update.addBindValue(QString::fromUtf8(account.displayName));
+        update.addBindValue(passwordHasher.hashPassword(username));
+        update.addBindValue(QString::fromUtf8(account.role));
+        update.addBindValue(account.isActive);
+        update.addBindValue(account.id);
+        update.addBindValue(QString::fromUtf8(account.legacyUsername));
+        if (!update.exec() || update.numRowsAffected() != 1) {
+            return fail(error, QStringLiteral("无法更新演示账号：%1").arg(username));
+        }
+    }
+    return true;
+}
 } // namespace
 
 LibraryDatabase::~LibraryDatabase()
@@ -439,7 +544,7 @@ bool LibraryDatabase::seedDemo(const PasswordHasher &passwordHasher, QString *er
             return false;
         }
         if (*appId == demoApplicationId) {
-            return true;
+            return upgradeLegacyDemoAccounts(m_database, passwordHasher, error);
         }
 
         const auto hasData = readInteger(m_database, QStringLiteral(
@@ -458,14 +563,10 @@ bool LibraryDatabase::seedDemo(const PasswordHasher &passwordHasher, QString *er
             return false;
         }
 
-        if (!setDemoPassword(m_database, QStringLiteral("demo-admin"),
-                             passwordHasher.hashPassword(QStringLiteral("Admin123")), error)) {
-            return false;
-        }
-        for (const QString &name : {QStringLiteral("demo-reader-a"), QStringLiteral("demo-reader-b"),
-                                    QStringLiteral("demo-reader-disabled")}) {
-            if (!setDemoPassword(m_database, name,
-                                 passwordHasher.hashPassword(QStringLiteral("Reader123")), error)) {
+        for (const auto &account : demoAccountUpgrades) {
+            const QString username = QString::fromUtf8(account.username);
+            if (!setDemoPassword(m_database, username,
+                                 passwordHasher.hashPassword(username), error)) {
                 return false;
             }
         }

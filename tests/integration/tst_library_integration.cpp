@@ -78,12 +78,23 @@ void TestLibraryIntegration::readerBorrowReturnAndAdminView()
         return circulation.hasOutstandingLoans(readerId);
     });
 
-    const auto admin = auth.login(QStringLiteral("demo-admin"), QStringLiteral("Admin123"));
+    const auto admin = auth.login(QStringLiteral("25334162"), QStringLiteral("25334162"));
     QVERIFY2(admin.ok, qPrintable(admin.message));
     QVERIFY(admin.session.isAdmin());
-    const auto reader = auth.login(QStringLiteral("demo-reader-b"), QStringLiteral("Reader123"));
+    QCOMPARE(admin.session.displayName, QStringLiteral("张永昌"));
+    const auto otherAdmin = auth.login(QStringLiteral("24322075"), QStringLiteral("24322075"));
+    QVERIFY2(otherAdmin.ok, qPrintable(otherAdmin.message));
+    QVERIFY(otherAdmin.session.isAdmin());
+    QCOMPARE(otherAdmin.session.displayName, QStringLiteral("廖达雄"));
+    const auto reader = auth.login(QStringLiteral("25334063"), QStringLiteral("25334063"));
     QVERIFY2(reader.ok, qPrintable(reader.message));
     QVERIFY(reader.session.isReader());
+    QCOMPARE(reader.session.displayName, QStringLiteral("梁健飞"));
+    const auto otherReader = auth.login(QStringLiteral("25334044"), QStringLiteral("25334044"));
+    QVERIFY2(otherReader.ok, qPrintable(otherReader.message));
+    QVERIFY(otherReader.session.isReader());
+    QCOMPARE(otherReader.session.displayName, QStringLiteral("洪祥"));
+    QVERIFY(!auth.login(QStringLiteral("25334162"), QStringLiteral("25334044")).ok);
 
     MainWindow adminWindow(admin.session, readerAccounts, catalog, circulation);
     QVERIFY(adminWindow.findChild<QWidget *>(QStringLiteral("ReaderManagementPage")));
