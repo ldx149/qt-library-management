@@ -17,9 +17,7 @@
 #include <QPushButton>
 #include <QSizePolicy>
 #include <QStackedWidget>
-#include <QStyle>
 #include <QTabBar>
-#include <QToolButton>
 #include <QVBoxLayout>
 
 namespace {
@@ -180,22 +178,6 @@ MainWindow::MainWindow(const UserSession &session,
     brand->setMinimumWidth(310);
     headerLayout->addWidget(brand);
 
-    const QStringList headerLinkLabels =
-        session.isAdmin()
-            ? QStringList{QStringLiteral("读者服务"), QStringLiteral("馆藏资源"),
-                          QStringLiteral("借还办理"), QStringLiteral("借阅服务")}
-            : QStringList{QStringLiteral("馆藏查询"), QStringLiteral("我的借阅")};
-    QList<QPushButton *> headerLinkButtons;
-    auto *headerLinksLayout = new QHBoxLayout;
-    headerLinksLayout->setContentsMargins(0, 0, 0, 0);
-    headerLinksLayout->setSpacing(6);
-    for (const auto &label : headerLinkLabels) {
-        auto *button = new QPushButton(label, header);
-        button->setObjectName(QStringLiteral("HeaderLinkButton"));
-        headerLinksLayout->addWidget(button);
-        headerLinkButtons.append(button);
-    }
-    headerLayout->addLayout(headerLinksLayout);
     headerLayout->addStretch();
 
     auto *openingHours =
@@ -363,54 +345,6 @@ MainWindow::MainWindow(const UserSession &session,
     m_pages->setCurrentIndex(0);
     sidebarStack->setCurrentIndex(0);
 
-    auto *quickBar = new QFrame(workspace);
-    quickBar->setObjectName(QStringLiteral("QuickServices"));
-    quickBar->setFixedHeight(78);
-    auto *quickLayout = new QHBoxLayout(quickBar);
-    quickLayout->setContentsMargins(18, 6, 18, 6);
-    quickLayout->setSpacing(10);
-    quickLayout->addStretch();
-
-    const QStringList quickLabels =
-        session.isAdmin()
-            ? QStringList{QStringLiteral("读者管理"), QStringLiteral("图书管理"),
-                          QStringLiteral("借还办理"), QStringLiteral("借阅记录")}
-            : QStringList{QStringLiteral("图书查询"), QStringLiteral("我的借阅")};
-    const QList<QStyle::StandardPixmap> quickIcons =
-        session.isAdmin()
-            ? QList<QStyle::StandardPixmap>{QStyle::SP_FileDialogListView,
-                                            QStyle::SP_FileDialogDetailedView,
-                                            QStyle::SP_DialogApplyButton,
-                                            QStyle::SP_FileDialogContentsView}
-            : QList<QStyle::StandardPixmap>{QStyle::SP_FileDialogContentsView,
-                                            QStyle::SP_FileDialogDetailedView};
-
-    for (int index = 0; index < quickLabels.size(); ++index) {
-        auto *button = new QToolButton(quickBar);
-        button->setObjectName(QStringLiteral("QuickServiceButton"));
-        button->setText(quickLabels.at(index));
-        button->setIcon(style()->standardIcon(quickIcons.at(index)));
-        button->setIconSize(QSize(25, 25));
-        button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
-        button->setFixedSize(104, 64);
-        connect(button, &QToolButton::clicked, this, [this, index] {
-            m_navigation->setCurrentIndex(index);
-        });
-        quickLayout->addWidget(button);
-    }
-
-    auto *quickLogout = new QToolButton(quickBar);
-    quickLogout->setObjectName(QStringLiteral("QuickServiceButton"));
-    quickLogout->setText(QStringLiteral("退出登录"));
-    quickLogout->setIcon(style()->standardIcon(QStyle::SP_DialogCloseButton));
-    quickLogout->setIconSize(QSize(25, 25));
-    quickLogout->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
-    quickLogout->setFixedSize(104, 64);
-    connect(quickLogout, &QToolButton::clicked, this, &MainWindow::logoutRequested);
-    quickLayout->addWidget(quickLogout);
-    quickLayout->addStretch();
-    workspaceLayout->addWidget(quickBar);
-
     auto *logoutButton =
         header->findChild<QPushButton *>(QStringLiteral("HeaderLogoutButton"));
     connect(m_navigation, &QTabBar::currentChanged, this,
@@ -418,9 +352,5 @@ MainWindow::MainWindow(const UserSession &session,
                 m_pages->setCurrentIndex(index);
                 sidebarStack->setCurrentIndex(index);
             });
-    for (int index = 0; index < headerLinkButtons.size(); ++index) {
-        connect(headerLinkButtons.at(index), &QPushButton::clicked, this,
-                [this, index] { m_navigation->setCurrentIndex(index); });
-    }
     connect(logoutButton, &QPushButton::clicked, this, &MainWindow::logoutRequested);
 }

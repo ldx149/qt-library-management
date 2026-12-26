@@ -174,20 +174,6 @@ QString applicationStyleSheet()
             background: transparent;
             border: 1px solid #cfc5b5;
         }
-        QPushButton#HeaderLinkButton {
-            min-height: 30px;
-            padding: 0 9px;
-            color: #625e56;
-            background: transparent;
-            border: 1px solid #cec4b5;
-            border-radius: 2px;
-            font-size: 13px;
-        }
-        QPushButton#HeaderLinkButton:hover {
-            color: #7f2f2a;
-            background: #f0e8dc;
-            border-color: #b9aa95;
-        }
         QLineEdit {
             min-height: 40px;
             padding: 0 11px;
@@ -364,25 +350,6 @@ QString applicationStyleSheet()
             border: none;
             border-bottom: 1px solid #dcd4c6;
             font-weight: 600;
-        }
-        QFrame#QuickServices {
-            background: rgba(34, 48, 46, 224);
-            border: 1px solid #d4cabb;
-            border-top: none;
-        }
-        QToolButton#QuickServiceButton {
-            color: #f8f4eb;
-            background: transparent;
-            border: 1px solid transparent;
-            border-radius: 4px;
-            font-size: 12px;
-        }
-        QToolButton#QuickServiceButton:hover {
-            background: rgba(255, 255, 255, 24);
-            border-color: rgba(255, 255, 255, 62);
-        }
-        QToolButton#QuickServiceButton:pressed {
-            background: rgba(0, 0, 0, 42);
         }
         QMessageBox {
             background: #f7f3ea;

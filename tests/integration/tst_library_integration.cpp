@@ -104,6 +104,9 @@ void TestLibraryIntegration::readerBorrowReturnAndAdminView()
     auto *adminPages = adminWindow.findChild<QStackedWidget *>(QStringLiteral("PageStack"));
     auto *allLoans = adminWindow.findChild<QTableWidget *>(QStringLiteral("loanTable"));
     QVERIFY(adminTabs && adminPages && allLoans);
+    QVERIFY(!adminWindow.findChild<QWidget *>(QStringLiteral("QuickServices")));
+    QVERIFY(!adminWindow.findChild<QPushButton *>(QStringLiteral("HeaderLinkButton")));
+    QVERIFY(adminWindow.findChild<QPushButton *>(QStringLiteral("HeaderLogoutButton")));
     QCOMPARE(adminTabs->count(), 4);
     adminTabs->setCurrentIndex(3);
     QCOMPARE(adminPages->currentIndex(), 3);
@@ -117,6 +120,9 @@ void TestLibraryIntegration::readerBorrowReturnAndAdminView()
     auto *readerTabs = readerWindow.findChild<QTabBar *>(QStringLiteral("ServiceTabs"));
     auto *readerPages = readerWindow.findChild<QStackedWidget *>(QStringLiteral("PageStack"));
     QVERIFY(searchPage && loansPage && readerTabs && readerPages);
+    QVERIFY(!readerWindow.findChild<QWidget *>(QStringLiteral("QuickServices")));
+    QVERIFY(!readerWindow.findChild<QPushButton *>(QStringLiteral("HeaderLinkButton")));
+    QVERIFY(readerWindow.findChild<QPushButton *>(QStringLiteral("HeaderLogoutButton")));
     QCOMPARE(readerTabs->count(), 2);
     auto *books = searchPage->findChild<QTableView *>();
     auto *myLoans = loansPage->findChild<QTableView *>();
