@@ -80,6 +80,7 @@ void SearchBookPage::buildUi()
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_table->setAlternatingRowColors(true);
     m_table->verticalHeader()->setDefaultSectionSize(28);
+    m_table->verticalHeader()->hide();
     m_table->horizontalHeader()->setSectionResizeMode(BookTableModel::ColCode,
                                                      QHeaderView::ResizeToContents);
     m_table->horizontalHeader()->setSectionResizeMode(BookTableModel::ColTitle,

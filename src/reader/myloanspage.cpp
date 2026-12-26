@@ -96,6 +96,7 @@ void MyLoansPage::buildUi()
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_table->setAlternatingRowColors(true);
     m_table->verticalHeader()->setDefaultSectionSize(30);
+    m_table->verticalHeader()->hide();
     m_table->horizontalHeader()->setSectionResizeMode(LoanTableModel::ColCode,
                                                      QHeaderView::ResizeToContents);
     m_table->horizontalHeader()->setSectionResizeMode(LoanTableModel::ColTitle,

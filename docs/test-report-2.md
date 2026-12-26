@@ -22,6 +22,7 @@
 真实桌面截图：
 
 - [默认浏览、分类/可借筛选与分页](images/reader-optimized-search.png)
+- [分类下拉框打开状态：浅色候选列表，无深色系统面板](images/reader-optimized-search-filter.png)
 - [应还/超期、统计栏、红色高亮与超期筛选](images/reader-optimized-loans.png)
 
 截图使用最新学号读者账号洪祥（`25334044`）和全新演示库；为展示超期状态，在截图库中将一条未还记录的应还时间设为过去日期。
