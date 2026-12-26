@@ -15,6 +15,7 @@ enum class AccountError {
     AccountDisabled,
     NotFound,
     UsernameTaken,
+    ReaderCardTaken,
     ActiveLoans,
     Storage
 };
@@ -26,6 +27,10 @@ struct AccountRecord {
     QString passwordHash;
     UserRole role = UserRole::Reader;
     bool isActive = true;
+    QString readerCardNo;
+    QString department;
+    QString contact;
+    QString readerType;
 };
 
 struct ReaderAccount {
@@ -33,6 +38,10 @@ struct ReaderAccount {
     QString username;
     QString displayName;
     bool isActive = true;
+    QString readerCardNo;
+    QString department;
+    QString contact;
+    QString readerType;
 };
 
 struct LoginResult {
@@ -65,11 +74,23 @@ struct ReaderListResult {
     QList<ReaderAccount> readers;
 };
 
+// 读者资料由管理员在新增/编辑时填写；读者类型留空时统一落为“普通读者”。
+struct ReaderProfileInput {
+    QString readerCardNo;
+    QString department;
+    QString contact;
+    QString readerType;
+};
+
 struct ReaderUpdateInput {
     int id = 0;
     QString username;
     QString displayName;
     QString newPassword;
+    QString readerCardNo;
+    QString department;
+    QString contact;
+    QString readerType;
 };
 
 QString roleToString(UserRole role);

@@ -179,7 +179,11 @@ bool migrateSchema(const QSqlDatabase &database, QString *error)
                        "AND returned_by IS NOT NULL AND returned_by <> reader_id"), error)
         && execute(database, QStringLiteral(
                        "CREATE INDEX IF NOT EXISTS loans_due_open ON loans (due_at) "
-                       "WHERE returned_at IS NULL"), error);
+                       "WHERE returned_at IS NULL"), error)
+        // 非空读者证号唯一；空字符串表示资料未填写，不占用证号。
+        && execute(database, QStringLiteral(
+                       "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_reader_card_no "
+                       "ON users (reader_card_no) WHERE reader_card_no <> ''"), error);
 }
 
 bool needsSchemaUpgrade(const QSqlDatabase &database, bool *needed, QString *error)
@@ -234,6 +238,17 @@ bool needsSchemaUpgrade(const QSqlDatabase &database, bool *needed, QString *err
             *needed = true;
             return true;
         }
+    }
+    // 已有库可能包含全部资料列，却还没有读者证号部分唯一索引。
+    QSqlQuery readerCardIndex(database);
+    if (!readerCardIndex.exec(QStringLiteral(
+            "SELECT 1 FROM sqlite_master WHERE type = 'index' "
+            "AND name = 'idx_users_reader_card_no'"))) {
+        return fail(error, QStringLiteral("无法检查数据库版本：%1")
+                                .arg(readerCardIndex.lastError().text()));
+    }
+    if (!readerCardIndex.next()) {
+        *needed = true;
     }
     return true;
 }

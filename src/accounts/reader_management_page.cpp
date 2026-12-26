@@ -1,5 +1,6 @@
 #include "reader_management_page.h"
 
+#include "account_rules.h"
 #include "reader_account_service.h"
 #include "reader_editor_dialog.h"
 
@@ -30,7 +31,7 @@ public:
 
     int columnCount(const QModelIndex &parent = {}) const override
     {
-        return parent.isValid() ? 0 : 3;
+        return parent.isValid() ? 0 : 7;
     }
 
     QVariant data(const QModelIndex &index, int role) const override
@@ -47,16 +48,34 @@ public:
             case 1:
                 return reader.displayName;
             case 2:
+                return reader.readerCardNo.isEmpty() ? AccountRules::emptyDisplayText()
+                                                     : reader.readerCardNo;
+            case 3:
+                return reader.department.isEmpty() ? AccountRules::emptyDisplayText()
+                                                   : reader.department;
+            case 4:
+                return reader.contact.isEmpty() ? AccountRules::emptyDisplayText()
+                                                : reader.contact;
+            case 5:
+                return reader.readerType.isEmpty() ? AccountRules::emptyDisplayText()
+                                                   : reader.readerType;
+            case 6:
                 return reader.isActive ? QStringLiteral("正常")
                                        : QStringLiteral("已停用");
             default:
                 return {};
             }
         }
-        if (role == Qt::TextAlignmentRole && index.column() == 2) {
+        if (role == Qt::TextAlignmentRole && (index.column() == 5 || index.column() == 6)) {
             return Qt::AlignCenter;
         }
         if (role == Qt::ForegroundRole && !reader.isActive) {
+            return QColor(QStringLiteral("#8a969c"));
+        }
+        if (role == Qt::ForegroundRole
+            && ((index.column() == 2 && reader.readerCardNo.isEmpty())
+                || (index.column() == 3 && reader.department.isEmpty())
+                || (index.column() == 4 && reader.contact.isEmpty()))) {
             return QColor(QStringLiteral("#8a969c"));
         }
         if (role == Qt::UserRole) {
@@ -78,6 +97,14 @@ public:
         case 1:
             return QStringLiteral("姓名");
         case 2:
+            return QStringLiteral("读者证号");
+        case 3:
+            return QStringLiteral("院系/部门");
+        case 4:
+            return QStringLiteral("联系方式");
+        case 5:
+            return QStringLiteral("读者类型");
+        case 6:
             return QStringLiteral("状态");
         default:
             return {};
@@ -129,13 +156,17 @@ ReaderManagementPage::ReaderManagementPage(ReaderAccountService &service,
     auto *toolbar = new QHBoxLayout;
     toolbar->setSpacing(10);
     m_searchEdit = new QLineEdit(this);
-    m_searchEdit->setPlaceholderText(QStringLiteral("按用户名或姓名搜索"));
+    m_searchEdit->setObjectName(QStringLiteral("ReaderSearchEdit"));
+    m_searchEdit->setPlaceholderText(QStringLiteral("按用户名、姓名或读者证号搜索"));
     m_searchEdit->setClearButtonEnabled(true);
     m_searchEdit->setMaximumWidth(360);
 
     auto *searchButton = new QPushButton(QStringLiteral("查询"), this);
+    searchButton->setObjectName(QStringLiteral("ReaderSearchButton"));
     auto *refreshButton = new QPushButton(QStringLiteral("刷新"), this);
+    refreshButton->setObjectName(QStringLiteral("ReaderRefreshButton"));
     auto *createButton = new QPushButton(QStringLiteral("新增读者"), this);
+    createButton->setObjectName(QStringLiteral("CreateReaderButton"));
     createButton->setProperty("role", QStringLiteral("primary"));
 
     toolbar->addWidget(m_searchEdit, 1);
@@ -146,6 +177,7 @@ ReaderManagementPage::ReaderManagementPage(ReaderAccountService &service,
 
     m_model = new ReaderTableModel(this);
     m_table = new QTableView(this);
+    m_table->setObjectName(QStringLiteral("ReaderTable"));
     m_table->setModel(m_model);
     m_table->setAlternatingRowColors(true);
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -156,14 +188,24 @@ ReaderManagementPage::ReaderManagementPage(ReaderAccountService &service,
     m_table->verticalHeader()->setDefaultSectionSize(42);
     m_table->horizontalHeader()->setHighlightSections(false);
     m_table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
-    m_table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
-    m_table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
-    m_table->setColumnWidth(0, 210);
+    m_table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
+    m_table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    m_table->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
+    m_table->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Stretch);
+    m_table->horizontalHeader()->setSectionResizeMode(5, QHeaderView::ResizeToContents);
+    m_table->horizontalHeader()->setSectionResizeMode(6, QHeaderView::ResizeToContents);
+    m_table->horizontalHeader()->setStretchLastSection(false);
+    m_table->setColumnWidth(0, 132);
+    m_table->setColumnWidth(1, 120);
+    m_table->setTextElideMode(Qt::ElideRight);
 
     auto *footer = new QHBoxLayout;
     m_countLabel = new QLabel(this);
+    m_countLabel->setObjectName(QStringLiteral("ReaderCountLabel"));
     m_editButton = new QPushButton(QStringLiteral("编辑"), this);
+    m_editButton->setObjectName(QStringLiteral("EditReaderButton"));
     m_toggleButton = new QPushButton(QStringLiteral("停用"), this);
+    m_toggleButton->setObjectName(QStringLiteral("ToggleReaderButton"));
     footer->addWidget(m_countLabel);
     footer->addStretch();
     footer->addWidget(m_editButton);
@@ -240,9 +282,14 @@ void ReaderManagementPage::createReader()
         return;
     }
 
+    ReaderProfileInput profile;
+    profile.readerCardNo = dialog.readerCardNo();
+    profile.department = dialog.department();
+    profile.contact = dialog.contact();
+    profile.readerType = dialog.readerType();
     const AccountOperationResult result =
         m_service.createReader(m_session, dialog.username(), dialog.displayName(),
-                               dialog.password());
+                               dialog.password(), profile);
     if (!result.ok) {
         showOperationError(result);
         return;
@@ -267,6 +314,10 @@ void ReaderManagementPage::editSelectedReader()
     input.username = dialog.username();
     input.displayName = dialog.displayName();
     input.newPassword = dialog.password();
+    input.readerCardNo = dialog.readerCardNo();
+    input.department = dialog.department();
+    input.contact = dialog.contact();
+    input.readerType = dialog.readerType();
 
     const AccountOperationResult result = m_service.updateReader(m_session, input);
     if (!result.ok) {

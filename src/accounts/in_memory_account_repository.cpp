@@ -33,6 +33,22 @@ std::optional<AccountRecord> InMemoryAccountRepository::findById(int id) const
     return *found;
 }
 
+std::optional<AccountRecord> InMemoryAccountRepository::findByReaderCardNo(
+    const QString &readerCardNo) const
+{
+    if (readerCardNo.isEmpty()) {
+        return std::nullopt;
+    }
+    const auto found = std::find_if(
+        m_accounts.cbegin(), m_accounts.cend(), [&readerCardNo](const AccountRecord &account) {
+            return account.readerCardNo == readerCardNo;
+        });
+    if (found == m_accounts.cend()) {
+        return std::nullopt;
+    }
+    return *found;
+}
+
 QList<AccountRecord> InMemoryAccountRepository::listReaders() const
 {
     QList<AccountRecord> readers;
@@ -44,11 +60,26 @@ QList<AccountRecord> InMemoryAccountRepository::listReaders() const
     return readers;
 }
 
+QList<AccountRecord> InMemoryAccountRepository::listActiveReaders() const
+{
+    QList<AccountRecord> readers;
+    for (const auto &account : m_accounts) {
+        if (account.role == UserRole::Reader && account.isActive) {
+            readers.append(account);
+        }
+    }
+    return readers;
+}
+
 AccountOperationResult InMemoryAccountRepository::createReader(const AccountRecord &account)
 {
     if (usernameExists(account.username)) {
         return AccountOperationResult::failure(AccountError::UsernameTaken,
                                                QStringLiteral("该用户名已被使用"));
+    }
+    if (findByReaderCardNo(account.readerCardNo)) {
+        return AccountOperationResult::failure(AccountError::ReaderCardTaken,
+                                               QStringLiteral("该读者证号已被使用"));
     }
 
     AccountRecord created = account;
@@ -72,6 +103,11 @@ AccountOperationResult InMemoryAccountRepository::updateReader(const AccountReco
     if (usernameExists(account.username, account.id)) {
         return AccountOperationResult::failure(AccountError::UsernameTaken,
                                                QStringLiteral("该用户名已被使用"));
+    }
+    if (const auto byCard = findByReaderCardNo(account.readerCardNo);
+        byCard && byCard->id != account.id) {
+        return AccountOperationResult::failure(AccountError::ReaderCardTaken,
+                                               QStringLiteral("该读者证号已被使用"));
     }
 
     const QString existingPasswordHash = found->passwordHash;

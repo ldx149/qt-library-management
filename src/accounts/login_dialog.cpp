@@ -3,6 +3,8 @@
 #include "auth_service.h"
 #include "app/image_backdrop_widget.h"
 #include "app/library_brand_widget.h"
+#include "register_card.h"
+#include "registration_service.h"
 
 #include <QApplication>
 #include <QFrame>
@@ -13,11 +15,14 @@
 #include <QPushButton>
 #include <QScreen>
 #include <QShowEvent>
+#include <QStackedWidget>
 #include <QVBoxLayout>
 
-LoginDialog::LoginDialog(AuthService &authService, QWidget *parent)
+LoginDialog::LoginDialog(AuthService &authService, RegistrationService &registrationService,
+                         QWidget *parent)
     : QDialog(parent)
     , m_authService(authService)
+    , m_registrationService(registrationService)
 {
     setWindowTitle(QStringLiteral("登录 - 图书管理系统"));
     setWindowFlag(Qt::WindowContextHelpButtonHint, false);
@@ -50,7 +55,17 @@ LoginDialog::LoginDialog(AuthService &authService, QWidget *parent)
     backdropLayout->addSpacing(36);
     backdropLayout->addStretch();
 
-    auto *card = new QFrame(backdrop);
+    m_cardStack = new QStackedWidget(backdrop);
+    m_cardStack->setObjectName(QStringLiteral("CardStack"));
+    m_cardStack->setFixedWidth(448);
+
+    m_loginPage = new QWidget(m_cardStack);
+    m_loginPage->setObjectName(QStringLiteral("LoginPage"));
+    auto *loginPageLayout = new QHBoxLayout(m_loginPage);
+    loginPageLayout->setContentsMargins(0, 0, 0, 0);
+    loginPageLayout->setSpacing(0);
+
+    auto *card = new QFrame(m_loginPage);
     card->setObjectName(QStringLiteral("LoginCard"));
     card->setFixedWidth(348);
     auto *cardLayout = new QVBoxLayout(card);
@@ -85,13 +100,46 @@ LoginDialog::LoginDialog(AuthService &authService, QWidget *parent)
     m_errorLabel->setWordWrap(true);
     m_errorLabel->hide();
 
+    m_noticeLabel = new QLabel(card);
+    m_noticeLabel->setObjectName(QStringLiteral("NoticeLabel"));
+    m_noticeLabel->setWordWrap(true);
+    m_noticeLabel->hide();
+
     m_loginButton = new QPushButton(QStringLiteral("登录"), card);
     m_loginButton->setObjectName(QStringLiteral("LoginButton"));
     m_loginButton->setProperty("role", QStringLiteral("primary"));
     m_loginButton->setDefault(true);
 
+    auto *footerText = new QLabel(QStringLiteral("还没有账号？"), card);
+    footerText->setObjectName(QStringLiteral("LoginFooterText"));
+    m_registerButton = new QPushButton(QStringLiteral("立即注册"), card);
+    m_registerButton->setObjectName(QStringLiteral("ShowRegisterButton"));
+    m_registerButton->setCursor(Qt::PointingHandCursor);
+    m_registerButton->setFlat(true);
+    m_registerButton->setAutoDefault(false);
+    auto *footerRow = new QHBoxLayout;
+    footerRow->setContentsMargins(0, 0, 0, 0);
+    footerRow->setSpacing(2);
+    footerRow->addWidget(footerText);
+    footerRow->addStretch();
+    footerRow->addWidget(m_registerButton);
+
+    auto *forgotPasswordButton = new QPushButton(QStringLiteral("忘记密码 / 账号问题"), card);
+    forgotPasswordButton->setObjectName(QStringLiteral("ForgotPasswordButton"));
+    forgotPasswordButton->setCursor(Qt::PointingHandCursor);
+    forgotPasswordButton->setFlat(true);
+    forgotPasswordButton->setAutoDefault(false);
     auto *exitButton = new QPushButton(QStringLiteral("退出"), card);
     exitButton->setObjectName(QStringLiteral("ExitButton"));
+    exitButton->setCursor(Qt::PointingHandCursor);
+    exitButton->setFlat(true);
+    exitButton->setAutoDefault(false);
+    auto *helpRow = new QHBoxLayout;
+    helpRow->setContentsMargins(0, 0, 0, 0);
+    helpRow->setSpacing(2);
+    helpRow->addWidget(forgotPasswordButton);
+    helpRow->addStretch();
+    helpRow->addWidget(exitButton);
 
     cardLayout->addWidget(accent);
     cardLayout->addSpacing(4);
@@ -104,11 +152,21 @@ LoginDialog::LoginDialog(AuthService &authService, QWidget *parent)
     cardLayout->addWidget(passwordLabel);
     cardLayout->addWidget(m_passwordEdit);
     cardLayout->addWidget(m_errorLabel);
+    cardLayout->addWidget(m_noticeLabel);
     cardLayout->addSpacing(6);
     cardLayout->addWidget(m_loginButton);
-    cardLayout->addWidget(exitButton);
+    cardLayout->addSpacing(2);
+    cardLayout->addLayout(footerRow);
+    cardLayout->addLayout(helpRow);
 
-    backdropLayout->addWidget(card, 0, Qt::AlignTop);
+    loginPageLayout->addWidget(card, 0, Qt::AlignTop | Qt::AlignHCenter);
+    m_cardStack->addWidget(m_loginPage);
+
+    m_registerCard = new RegisterCard(m_registrationService, m_cardStack);
+    m_cardStack->addWidget(m_registerCard);
+    m_cardStack->setCurrentWidget(m_loginPage);
+
+    backdropLayout->addWidget(m_cardStack, 0, Qt::AlignTop);
     backdropLayout->addStretch();
 
     rootLayout->addWidget(header);
@@ -117,6 +175,16 @@ LoginDialog::LoginDialog(AuthService &authService, QWidget *parent)
     connect(m_loginButton, &QPushButton::clicked, this, [this] { submit(); });
     connect(m_passwordEdit, &QLineEdit::returnPressed, this, [this] { submit(); });
     connect(exitButton, &QPushButton::clicked, this, &QDialog::reject);
+    connect(m_registerButton, &QPushButton::clicked, this, [this] { showRegisterPage(); });
+    connect(forgotPasswordButton, &QPushButton::clicked, this, [this] {
+        m_errorLabel->hide();
+        m_noticeLabel->setText(
+            QStringLiteral("请携带有效证件到图书馆服务台，或联系管理员协助重置密码、处理账号问题。"));
+        m_noticeLabel->show();
+    });
+    connect(m_registerCard, &RegisterCard::registrationSucceeded, this,
+            [this](const QString &username) { handleRegistrationSucceeded(username); });
+    connect(m_registerCard, &RegisterCard::backRequested, this, [this] { showLoginPage(); });
 }
 
 UserSession LoginDialog::session() const
@@ -132,12 +200,17 @@ void LoginDialog::showEvent(QShowEvent *event)
         const QRect available = screen->availableGeometry();
         move(available.center() - rect().center());
     }
-    m_usernameEdit->setFocus();
+    if (m_cardStack->currentWidget() == m_registerCard) {
+        m_registerCard->setFocus();
+    } else {
+        m_usernameEdit->setFocus();
+    }
 }
 
 void LoginDialog::submit()
 {
     m_errorLabel->hide();
+    m_noticeLabel->hide();
     m_loginButton->setEnabled(false);
     QApplication::setOverrideCursor(Qt::WaitCursor);
 
@@ -162,4 +235,35 @@ void LoginDialog::showError(const QString &message)
 {
     m_errorLabel->setText(message);
     m_errorLabel->show();
+}
+
+void LoginDialog::showRegisterPage()
+{
+    m_errorLabel->hide();
+    m_noticeLabel->hide();
+    m_registerCard->reset();
+    m_loginButton->setDefault(false);
+    m_cardStack->setCurrentWidget(m_registerCard);
+    m_registerCard->setFocus();
+}
+
+void LoginDialog::showLoginPage()
+{
+    m_registerCard->reset();
+    m_loginButton->setDefault(true);
+    m_cardStack->setCurrentWidget(m_loginPage);
+    m_usernameEdit->setFocus();
+}
+
+void LoginDialog::handleRegistrationSucceeded(const QString &username)
+{
+    m_loginButton->setDefault(true);
+    m_cardStack->setCurrentWidget(m_loginPage);
+    m_passwordEdit->clear();
+    m_errorLabel->hide();
+    m_usernameEdit->setText(username);
+    m_noticeLabel->setText(QStringLiteral("注册成功，请使用新账号登录"));
+    m_noticeLabel->show();
+    m_usernameEdit->setFocus();
+    m_usernameEdit->setCursorPosition(m_usernameEdit->text().size());
 }

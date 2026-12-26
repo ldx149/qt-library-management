@@ -28,9 +28,13 @@ add_library(accounts_core STATIC
     src/common/session.cpp
     src/accounts/account_types.cpp
     src/accounts/auth_service.cpp
+    src/accounts/captcha_widget.cpp
     src/accounts/in_memory_account_repository.cpp
     src/accounts/password_hasher.cpp
     src/accounts/reader_account_service.cpp
+    src/accounts/register_card.cpp
+    src/accounts/registration_captcha.cpp
+    src/accounts/registration_service.cpp
     src/accounts/sqlite_account_repository.cpp
     src/accounts/login_dialog.cpp
     src/accounts/reader_editor_dialog.cpp
@@ -80,6 +84,11 @@ add_executable(tst_accounts tests/accounts/tst_accounts.cpp)
 target_link_libraries(tst_accounts PRIVATE accounts_core Qt6::Test)
 add_test(NAME accounts COMMAND tst_accounts)
 
+# 读者端注册、资料编辑和旧库升级的无显示器界面回归。
+add_executable(tst_accounts_ui tests/accounts/tst_accounts_ui.cpp resources.qrc)
+target_link_libraries(tst_accounts_ui PRIVATE library_core Qt6::Test)
+add_test(NAME accounts_ui COMMAND tst_accounts_ui)
+
 add_executable(tst_library_integration tests/integration/tst_library_integration.cpp resources.qrc)
 target_link_libraries(tst_library_integration PRIVATE library_core Qt6::Test)
 add_test(NAME library_integration COMMAND tst_library_integration)
@@ -104,7 +113,7 @@ add_executable(tst_admin_circulation tests/circulation/tst_admin_circulation.cpp
 target_link_libraries(tst_admin_circulation PRIVATE library_core Qt6::Test)
 add_test(NAME admin_circulation COMMAND tst_admin_circulation)
 
-foreach(test_name catalog_service catalog_ui accounts library_integration reader demo_catalog circulation_rollback circulation_due_statistics admin_circulation)
+foreach(test_name catalog_service catalog_ui accounts accounts_ui library_integration reader demo_catalog circulation_rollback circulation_due_statistics admin_circulation)
     set_tests_properties(${test_name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endforeach()
 

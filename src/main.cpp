@@ -3,6 +3,7 @@
 #include "accounts/login_dialog.h"
 #include "accounts/password_hasher.h"
 #include "accounts/reader_account_service.h"
+#include "accounts/registration_service.h"
 #include "accounts/sqlite_account_repository.h"
 #include "app/library_database.h"
 #include "catalog/book_service.h"
@@ -95,18 +96,22 @@ QString applicationStyleSheet()
             border-radius: 4px;
             padding: 7px 10px;
         }
-        QFrame#LoginCard {
+        QFrame#LoginCard, QWidget#RegisterCard {
             background: #fbfaf6;
             border: 1px solid #d7cfbf;
             border-top: 4px solid #9b3731;
             border-radius: 6px;
+        }
+        QStackedWidget#CardStack, QWidget#LoginPage {
+            background: transparent;
+            border: none;
         }
         QFrame#AccentBar {
             background: #9b3731;
             border: none;
             border-radius: 2px;
         }
-        QLabel#LoginHeading {
+        QLabel#LoginHeading, QLabel#RegisterHeading {
             color: #283532;
             font-size: 25px;
             font-weight: 700;
@@ -135,6 +140,16 @@ QString applicationStyleSheet()
             border: 1px solid #ffd1cc;
             border-radius: 5px;
             padding: 7px 9px;
+        }
+        QLabel#NoticeLabel {
+            color: #1f5c4d;
+            background: #eaf5f1;
+            border: 1px solid #c4e0d5;
+            border-radius: 5px;
+            padding: 7px 9px;
+        }
+        QLabel#LoginFooterText {
+            color: #6f746f;
         }
         QLabel#EmptyState {
             color: #7d827d;
@@ -184,6 +199,15 @@ QString applicationStyleSheet()
         QLineEdit:focus {
             border: 1px solid #2d7c76;
         }
+        QWidget#RegisterCard QLineEdit {
+            min-height: 36px;
+            padding: 0 9px;
+        }
+        QCheckBox {
+            color: #4d5552;
+            font-size: 13px;
+            spacing: 7px;
+        }
         QPushButton {
             min-height: 36px;
             padding: 0 16px;
@@ -213,6 +237,26 @@ QString applicationStyleSheet()
         QPushButton[role="primary"]:hover {
             background: #1d597e;
             border-color: #1d597e;
+        }
+        QPushButton#ShowRegisterButton, QPushButton#ForgotPasswordButton,
+        QPushButton#BackToLoginButton, QPushButton#ExitButton {
+            min-height: 24px;
+            padding: 0 3px;
+            color: #8a3a34;
+            background: transparent;
+            border: none;
+            font-weight: 600;
+        }
+        QPushButton#ExitButton {
+            color: #6f746f;
+            font-weight: 400;
+        }
+        QPushButton#ShowRegisterButton:hover, QPushButton#ForgotPasswordButton:hover,
+        QPushButton#BackToLoginButton:hover, QPushButton#ExitButton:hover {
+            color: #6f2723;
+            background: transparent;
+            border: none;
+            text-decoration: underline;
         }
         QFrame#NavigationPanel {
             background: #faf7ef;
@@ -349,9 +393,11 @@ QString applicationStyleSheet()
 class ApplicationController
 {
 public:
-    ApplicationController(AuthService &authService, ReaderAccountService &readerService,
-                          CatalogService &catalogService, CirculationService &circulation)
+    ApplicationController(AuthService &authService, RegistrationService &registrationService,
+                          ReaderAccountService &readerService, CatalogService &catalogService,
+                          CirculationService &circulation)
         : m_authService(authService)
+        , m_registrationService(registrationService)
         , m_readerService(readerService)
         , m_catalogService(catalogService)
         , m_circulation(circulation)
@@ -372,7 +418,7 @@ public:
 private:
     void showLogin()
     {
-        auto *dialog = new LoginDialog(m_authService);
+        auto *dialog = new LoginDialog(m_authService, m_registrationService);
         m_loginDialog = dialog;
         dialog->setAttribute(Qt::WA_DeleteOnClose);
 
@@ -402,6 +448,7 @@ private:
     }
 
     AuthService &m_authService;
+    RegistrationService &m_registrationService;
     ReaderAccountService &m_readerService;
     CatalogService &m_catalogService;
     CirculationService &m_circulation;
@@ -464,8 +511,10 @@ int main(int argc, char *argv[])
         return circulation.hasOutstandingLoans(readerId);
     });
     AuthService authService(accountRepository, passwordHasher);
+    RegistrationService registrationService(accountRepository, passwordHasher);
 
-    ApplicationController controller(authService, readerService, catalogService, circulation);
+    ApplicationController controller(authService, registrationService, readerService,
+                                     catalogService, circulation);
     controller.start();
     return application.exec();
 }
