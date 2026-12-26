@@ -145,6 +145,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_users_reader_card_no
 - 重复打开同一数据库是幂等的；
 - 对旧库不会在补列前贸然创建引用新列的索引。
 
+升级前会生成 `<数据库名>.pre-upgrade.bak` 备份，保留升级前的结构和数据。集成时还专门覆盖了“上一版已有四列读者资料但尚无读者证号唯一索引”的数据库：首次打开先生成备份，再补齐部分唯一索引并保留资料；已有重复证号数据会被唯一索引拒绝写入，再次打开不产生新备份。详见 [四号模块测试记录](accounts-test-report.md) 的 `previousReleaseGainsReaderCardIndexAfterBackup`。
+
 `SqliteAccountRepository` 不创建数据库、不执行建表语句，也不管理全局连接生命周期，避免与三号的数据库初始化重复。Qt SQLite 把空 `QString` 按 SQL `NULL` 绑定，仓储在写入前统一把空资料转换为非空空串，以满足 `NOT NULL` 和 CHECK 约束。
 
 ## 主程序接线

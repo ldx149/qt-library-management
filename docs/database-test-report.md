@@ -21,7 +21,7 @@
 
 ## 测试结果
 
-合并 `origin/main`（含管理员借还办理页）与本分支 `feat/circulation-due-statistics` 后，在 Windows 11 x64、Qt 6.9.3、MinGW GCC 13.1.0、CMake + Ninja Release、Qt SQLite 驱动下重新配置、构建并运行全部测试：
+分支阶段合并 `origin/main`（含管理员借还办理页）与本分支 `feat/circulation-due-statistics` 后，在 Windows 11 x64、Qt 6.9.3、MinGW GCC 13.1.0、CMake + Ninja Release、Qt SQLite 驱动下重新配置、构建并运行全部测试：
 
 - 构建成功，**CTest 9/9 全部通过**（原 7 组加 `circulation_due_statistics` 与 `admin_circulation`）。
 - `circulation_rollback`：6 passed，0 failed（4 个测试 + 2 个生命周期钩子）。
@@ -46,7 +46,7 @@
 | 统计口径 | 空库查询；写入跨 4 个月的 8 笔借阅（含已还、未还、超期），再按管理员查询 | 空库全为 0 且列表为空；总借阅 8、未还 5、超期 5；热门前 5 本书按次数降序、次数相同按编号升序；月度趋势按月份升序且借出/归还月份分别统计；伪造读者会话查询被拒绝 |
 | 统计联动 | 读者新借 1 笔后管理员查询，再归还该笔后查询 | 借出后总借阅 9、未还 6，热门排行按次数与编号重排，当月借出 +1；归还后总借阅仍为 9、未还回到 5、排行保留历史次数，当月归还 +1 |
 
-交付口径（2026-12-26）：本文的到期、超期、统计、迁移、回滚及管理员代办能力已并入最新 `main` `bcbad2d`。合并后重新执行标准 Windows 11 + Qt 6.9.3 Release 构建，CTest **9/9**、83 条 Qt Test 记录通过；新 Windows 包完成隔离烟雾测试，并用解压后的真实新包核对管理员代借、代还的界面刷新、库存以及 SQLite 到期/审计字段。统一交付证据见 [最终测试记录](final-test-record.md) 与 [Windows 打包说明](windows-packaging.md)。`93860a8` 的 7 组结果和旧包验收是历史基线，不代表最新包，也不再作为当前交付结论。
+最终交付口径（2026-12-26）：本文的到期、超期、统计、迁移、回滚及管理员代办能力已先合入 `bcbad2d`，随后随账号扩展集成到最新应用基线 `2a9969e`。最终标准 Windows 11 + Qt 6.9.3 Release 构建 CTest **10/10**、90 条 Qt Test 记录通过，本模块相关四组与全部既有模块保持通过。`bcbad2d` 历史回归包曾以真实桌面核对管理员代借、代还的界面刷新、库存以及 SQLite 到期/审计字段（证据保留在最终测试记录第 5.1 节）；最新 `2a9969e` 包再次通过隔离烟雾测试，并用真实桌面验证新读者注册及账号落盘。统一证据见 [最终测试记录](final-test-record.md) 与 [Windows 打包说明](windows-packaging.md)。`93860a8` 的 7 组结果和更早的包验收仅作历史基线。
 
 ## 复测
 

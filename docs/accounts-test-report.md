@@ -1,9 +1,11 @@
 # 四号模块测试记录（账号注册与读者资料补全）
 
-- 日期：2026-12-24
+- 作者阶段日期：2026-12-24
 - 分支：`feat/accounts-registration-profile`，基线 `9d525e8`（PR #17 合并后的 `main`）
+- 最终集成验证：2026-12-26，应用集成基线 `2a9969e`（已合入 `main`）
 - 范围：登录页注册/忘记密码入口、读者自助注册与图形验证码、管理员读者资料扩展、旧账号库迁移、界面对象名与测试。
-- 结论：标准 Release 构建成功，CTest **8/8 通过**，Qt Test 共 **73 条记录通过（0 失败、0 跳过）**；真实主程序 `--demo --database <临时文件>` 离屏启动 3 秒保持运行并生成 40,960 字节演示库。
+- 作者阶段结论：标准 Release 构建成功，CTest **8/8 通过**，Qt Test 共 **73 条记录通过（0 失败、0 跳过）**；真实主程序 `--demo --database <临时文件>` 离屏启动 3 秒保持运行并生成 40,960 字节演示库。
+- **最终集成复验（2026-12-26）**：账号扩展与三号分支、管理员借还办理合并后，在 Windows 11 + Qt 6.9.3 Release 重新构建，CTest **10/10 通过**，Qt Test 共 **90 条记录通过**；其中 `accounts` 7 条、`accounts_ui` 6 条（含新增旧库备份恢复回归）。解压后的真实最新 Windows 包完成新读者注册、登录、管理员读者列表与 SQLite 核对，统一数据见 [最终测试记录](final-test-record.md)。
 
 ## 1. 验证环境
 
@@ -40,7 +42,7 @@ $env:QT_QPA_PLATFORM = 'offscreen'; $env:QT_QPA_FONTDIR = 'C:/Windows/Fonts'
 
 另在纯 ASCII 的独立构建目录用 `qmake ..\wt\accounts\qt-library-management.pro CONFIG+=release` + `mingw32-make -j8` 验证了 Qt Creator 使用的 `.pro` 工程：退出码 0，生成 `release\qt-library-management.exe`（3,369,472 字节），新增源文件均已列入工程。
 
-## 3. CTest 全量结果
+## 3. 作者分支阶段 CTest 全量结果（8 组）
 
 ```text
 100% tests passed, 0 tests failed out of 8
@@ -72,17 +74,18 @@ Total Test time (real) = 3.16 sec
 | `registrationFlowAndCaptcha` | 验证码 4 位、大小写不敏感、空输入不消费、错误即消费并刷新、旧码不可复用；5 分钟过期边界（注入时钟）；用户名/密码/确认密码/协议勾选/重复用户名逐项失败；成功后角色固定读者、默认启用、显示名称取用户名、证号等资料为空、读者类型普通读者、密码哈希后可用新密码登录；注册接口没有角色或启用状态入参 |
 | `sqliteRepositoryIntegration` | 完整 `users` 表绑定、资料持久化、NULL 转空串、部分唯一索引（空证号可多个、重复证号被数据库拒绝并映射 `ReaderCardTaken`）、`listActiveReaders` 过滤停用读者 |
 
-### 4.2 `accounts_ui`（真实控件，5 条记录含 2 个钩子）
+### 4.2 `accounts_ui`（真实控件，最终 6 条记录含 2 个钩子）
 
 | 测试函数 | 覆盖要点 |
 | --- | --- |
 | `registrationDialogFlow` | 登录卡片链接存在；忘记密码提示不改库不登录；立即注册切换到独立注册卡片；返回登录清空注册输入；验证码刷新换新码；非法用户名（空验证码）不消费旧码；已占用用户名、错误验证码均刷新验证码；确认密码不一致、未勾选协议分别提示；成功后回到登录卡片、保留用户名、清空密码、显示成功提示；新账号通过登录卡片真实进入读者主窗口 |
 | `readerProfilePageAndDialogs` | 真实 SQLite + 管理员会话创建 `MainWindow`；读者表 7 列、表头、资料与“未填写”/“停用”展示、按证号/姓名/无结果搜索、刷新与计数；通过真实弹窗新增读者（四项资料、初始密码、确认密码）；编辑读者资料（院系、联系方式、类型），新密码留空时保留原哈希；再次仅填写新密码后新密码哈希生效且四项资料不变；刷新后模型与仓储一致 |
 | `legacyDatabaseMigrationAndSqliteRegistration` | 构造旧版六列 `users` 库并插入管理员/读者；`LibraryDatabase::open` 后四个新列、部分唯一索引齐备；旧密码仍可登录；旧读者资料默认为空/普通读者；通过迁移后的库自助注册新读者成功；读者会话不能改资料，管理员可补全旧读者资料并持久化；再次打开幂等且数据保留；其他读者不能占用已存在证号 |
+| `previousReleaseGainsReaderCardIndexAfterBackup` | 集成时补充的回归：模拟上一版 `main` 已有四列资料在用但缺少 `idx_users_reader_card_no`。打开后先生成 `.pre-upgrade.bak`，备份保留旧结构（缺索引）和读者资料；升级后的库补齐唯一索引并保留四项资料，数据库直接插入重复证号被 UNIQUE 约束拒绝；再次打开不生成新备份、不丢资料。 |
 
-### 4.3 其余六组
+### 4.3 其余组
 
-`catalog_service`、`catalog_ui`、`reader`、`demo_catalog`、`circulation_rollback`、`library_integration` 全部保持通过，确认扩展没有破坏馆藏、借还、读者端和千册演示数据。`library_integration` 中管理员初始创建、读者借还与管理员查看记录流程通过。
+作者分支阶段的其余六组 `catalog_service`、`catalog_ui`、`reader`、`demo_catalog`、`circulation_rollback`、`library_integration` 全部保持通过，确认扩展没有破坏馆藏、借还、读者端和千册演示数据。`library_integration` 中管理员初始创建、读者借还与管理员查看记录流程通过。最终集成另有 `circulation_due_statistics` 8 条与 `admin_circulation` 6 条通过，全部 10 组、90 条记录的结果见 [最终测试记录](final-test-record.md) 第 2 节。
 
 ## 5. 界面截图证据
 
@@ -105,4 +108,4 @@ Total Test time (real) = 3.16 sec
 - 图形验证码是桌面端进程内挑战，用于提升普通注册表单的填写质量，不等同于服务端防自动化攻击；程序没有账号锁定或频率限制，也不保存“记住我/免密登录”（现有预览中的“下次免密登录”未实现，不在补全要求的五项内）。
 - “忘记密码 / 账号问题”只提供联系图书馆服务台的提示，不修改密码、不泄露账号是否存在。
 - 本轮自动化验证在离屏 Qt 平台完成；没有在实体桌面上人工点击，也没有形成带系统标题栏的新整窗截图。
-- 既有最终交付包 `qt-library-management-windows.zip`（28,639,829 字节，来源 `93860a8`）和 `docs/final-test-record.md` 记录的是扩展前的 7 组测试/旧界面；本分支合并后必须重新构建、重新 `windeployqt` 打包、更新交付包哈希与验收记录，旧包不能声称包含注册和读者资料功能。
+- **发布状态更新（2026-12-26）**：作者阶段最后一条待办已关闭。账号扩展已合入 `main` 应用基线 `2a9969e`，最新 `qt-library-management-windows.zip` 为 **28,713,811 字节**、SHA256 `F60340204D224F3FAE24D3BD098279F1F9B32A7CD83D33F32A881DD7DE75C6BD`，`VERSION.txt` 为 `2a9969e`、Qt 6.9.3、Release、Windows x64。真实桌面整窗验收证据为 [最新登录页](images/accounts-release-01-login.png)、[注册页](images/accounts-release-02-register.png)、[填写并待提交](images/accounts-release-03-register-filled.png)、[注册成功](images/accounts-release-04-register-success.png)、[新读者主窗口](images/accounts-release-05-registered-reader.png)、[管理员读者列表](images/accounts-release-06-admin-reader-list.png)。旧 `93860a8` 包和 `bcbad2d` 回归包均为历史，不包含本扩展；最终口径以 [最终测试记录](final-test-record.md) 与 [Windows 打包验收](windows-packaging.md) 为准。

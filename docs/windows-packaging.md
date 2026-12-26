@@ -114,18 +114,31 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\test-windows-packa
 
 上述回归仍是在当前本机完成的构建、精简 `PATH` 的隔离启动和真实窗口操作；不能替代下面第二台实体电脑的人工验收。
 
-## 最新 main 回归验收（2026-12-26，bcbad2d）
+## 最新 main 回归验收（2026-12-26，2a9969e）
+
+- 日期：2026-12-26。
+- 执行人 / 验证者：DeepSeek Harness（AI 助手按用户“整合进来重新打包”的要求运行并核对日志、哈希、数据库和真实桌面界面）。
+- 应用测试对象：应用集成基线 `2a9969e4917c8fe6e40f6713482c73109ad6b422`，包含读者注册/验证码/读者资料扩展、管理员借还办理与到期统计等全部已合并模块。
+- 环境：Windows 11 Home China x64，10.0.26300；Qt 6.9.3 `mingw_64`；MinGW GCC 13.1.0；CMake 4.3.1-msvc1 + Ninja 1.13.2；Windows PowerShell 5.1。
+- 构建与测试：Release 重新配置并构建成功，CTest **10/10 全部通过**，90 条 Qt Test 记录（含钩子）通过，`Total Test time (real) = 4.04 sec`。逐组结果见 [最终测试记录](final-test-record.md)。
+- 打包：`windeployqt` 部署完成，独立临时目录精简 `PATH` 烟雾测试与 ZIP 生成成功。仅见非致命的可选部署组件提示，不阻止启动。
+- 交付压缩包：`dist/qt-library-management-windows.zip`，**28,713,811 字节**，SHA256 `F60340204D224F3FAE24D3BD098279F1F9B32A7CD83D33F32A881DD7DE75C6BD`。
+- 解压目录 32 个文件、68,251,592 字节；`qt-library-management.exe` 3,746,201 字节，SHA256 `703CA7889C827E7F62B8392061B519306418F40A490102D86351588258F09648`。`VERSION.txt` 记录 `Git commit: 2a9969e`、Qt 6.9.3、Release、Windows x64。
+- 隔离烟雾测试：`Result: Passed`；演示模式打开“登录 - 图书管理系统”，创建 53,248 字节演示库；正常模式显示“创建初始管理员”，自动完成初始管理员创建、登录并创建 45,056 字节正常库（`InitialAdminFlow: Passed`）。
+- 最新包真实桌面验收：把最新 ZIP 解压到独立目录，以 `--demo` 和全新验收库启动；实际填写注册卡片，输入随机 4 位验证码、勾选协议并提交，界面返回登录页显示“注册成功，请使用新账号登录”；用新注册的 `accept_new_reader` 登录进入读者服务；再以 `demo-admin` 进入馆员工作台，读者管理显示 4 位读者且新账号为普通读者/正常。SQLite 核对新账号 `id=5`、角色 `reader`、启用状态 1、空资料列规范存储、密码为带盐哈希。六张带系统标题栏的新包整窗截图和逐项值见 [最终测试记录第 4 节](final-test-record.md)。
+
+## 2026-12-26 上午历史回归验收（bcbad2d）
 
 - 日期：2026-12-26。
 - 执行人 / 验证者：DeepSeek Harness（AI 助手按用户“更新提交资料和 Windows 安装包”的要求运行并核对日志、哈希和界面）。
-- 应用测试对象：最新 `main` 的 `bcbad2de2675b1c54b23f1345b004e0b68ce05eb`，包含三号分支的到期、超期、统计、迁移与管理员借还办理。
+- 应用测试对象：当时 `main` 的 `bcbad2de2675b1c54b23f1345b004e0b68ce05eb`，包含三号分支的到期、超期、统计、迁移与管理员借还办理，不含后续注册扩展。
 - 环境：Windows 11 Home China x64，10.0.26300；Qt 6.9.3 `mingw_64`；MinGW GCC 13.1.0；CMake 4.3.1-msvc1 + Ninja 1.13.2；Windows PowerShell 5.1。
 - 构建与测试：Release 重新配置并构建成功，CTest **9/9 全部通过**，83 条 Qt Test 记录（含钩子）通过，`Total Test time (real) = 4.31 sec`。逐组结果见 [最终测试记录](final-test-record.md)。
 - 打包：`windeployqt` 部署完成，独立临时目录精简 `PATH` 烟雾测试与 ZIP 生成成功。仅见非致命的 `dxcompiler.dll` / `dxil.dll` 未找到提示，不阻止启动。
 - 交付压缩包：`dist/qt-library-management-windows.zip`，**28,682,034 字节**，SHA256 `3FA1F3E4604100D00E6C2B7C4149B115389361B569168830B44AE827CA8CBBCA`。
 - 解压目录 32 个文件、68,144,764 字节；`qt-library-management.exe` 3,639,373 字节，SHA256 `59B90A724C2FD58FD8F075DC6F6271989D9886DECFD8978381A33C9468C7181C`。`VERSION.txt` 记录 `Git commit: bcbad2d`、`Qt version: 6.9.3`、Release、Windows x64。
 - 隔离烟雾测试：`Result: Passed`；演示模式打开“登录 - 图书管理系统”，创建 49,152 字节演示库；正常模式显示“创建初始管理员”，自动完成初始管理员创建、登录并创建 40,960 字节正常库。
-- 最新包真实界面验收：把新 ZIP 解压到独立目录，以 `--demo` 和全新验收库启动，由 `demo-admin` 在“借还办理”为演示读者甲代借 `CLASSIC-026`：界面可借 15→14，新增未还记录 4，状态提示“已办理借出”；随后在确认框确认归还：可借 14→15，记录 4 从未还列表移除，状态提示“已办理归还”。SQLite 核对 `due_at` 恰为借出后 30 天，借出/归还分别写入 `operator_id=borrowed_by=1`、`return_operator_id=returned_by=1`，库存与记录一致。逐项值、时间和三张新包整窗截图见 [最终测试记录第 4 节](final-test-record.md)。这次真实界面验收只覆盖新增管理员链路；读者端历史验收仍属于旧 `93860a8` 包。
+- 该历史包真实界面验收：把当时的 ZIP 解压到独立目录，以 `--demo` 和全新验收库启动，由 `demo-admin` 在“借还办理”为演示读者甲代借 `CLASSIC-026`：界面可借 15→14，新增未还记录 4，状态提示“已办理借出”；随后在确认框确认归还：可借 14→15，记录 4 从未还列表移除，状态提示“已办理归还”。SQLite 核对 `due_at` 恰为借出后 30 天，借出/归还分别写入 `operator_id=borrowed_by=1`、`return_operator_id=returned_by=1`，库存与记录一致。三张历史包截图及逐项值保留在 [最终测试记录第 5.1 节](final-test-record.md)。该验收不包含注册功能，读者端全流程历史验收仍属于更早的 `93860a8` 包。
 
 ## 第二台电脑人工验收
 
@@ -141,4 +154,4 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\test-windows-packa
 
 本机隔离测试和本机真实界面验收不能替代第二台实体电脑验收，因此这一组保持待人工完成；issue #9 应在拿到第二台电脑的实际验收记录后再关闭。
 
-前面“返工分支本机验收记录”中的 30,029,477 字节 ZIP（SHA256 `A602...`）是作者阶段四号返工分支的复测包；“2026-12-21 历史 main 回归验收”的 28,639,829 字节 ZIP 是 `93860a8` 收口时的历史包，两者均只作历史记录。最新提交资料应使用本节“最新 main 回归验收（2026-12-26，bcbad2d）”的 28,682,034 字节 ZIP 和第二台电脑清单；第二台电脑尚未验收，7 项均保持未勾选。
+前面“返工分支本机验收记录”中的 30,029,477 字节 ZIP（SHA256 `A602...`）、`93860a8` 的 28,639,829 字节 ZIP、`bcbad2d` 的 28,682,034 字节 ZIP 均只作历史记录，不能代替最新包。最新提交资料应使用本节“最新 main 回归验收（2026-12-26，2a9969e）”的 28,713,811 字节 ZIP、`VERSION.txt` 中的 `2a9969e` 和第二台电脑清单；第二台电脑尚未验收，7 项均保持未勾选。
