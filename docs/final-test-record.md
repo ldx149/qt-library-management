@@ -1,83 +1,54 @@
-# 最终测试记录（2026-12-26，学号演示账号）
+# 最新测试与界面清理验收记录（2026-12-26，17fc93c）
 
-本记录以 2026-12-26 更新学号演示账号后的 `main` 应用基线重建 Windows 交付包为最终口径。应用代码测试对象为 `8c6ca49fb802f91aea049813d5146cca8d837ca0`，包含此前已合并的到期与借还办理、读者注册与资料扩展，以及本轮两张管理员和两张读者演示身份的修改、旧演示库迁移和回归测试。本轮重新构建、执行全量测试、打包、隔离启动，并用最终 ZIP 的真实界面逐一验证四个账号。
+本轮以 2026-12-26 精简重复导航后的 `main` 为准，应用基线为 `17fc93c3b8d84604e0f7b7c63ee2952b4c147fa3`。它在学号演示账号基线 `8c6ca49` 之上只删除界面重复入口并补充对应回归断言，没有更改账号、演示库、借阅或注册逻辑。上一轮完整报告已归档为 [8c6ca49 测试与学号账号验收记录](final-test-record-8c6ca49.md)；更早的 `2a9969e`、`bcbad2d`、`93860a8` 等记录只作历史证据，不代表当前界面或最新包。
 
-上一轮 `2a9969e`（读者注册/资料集成）的完整报告已归档为 [2a9969e 最终测试记录](final-test-record-2a9969e.md)；更早的 `bcbad2d`、`93860a8` 等记录均只作历史证据，不代表本轮凭据或最新包。
+## 1. 本轮界面改动
 
-## 1. 最新验证环境
+用户指出管理员端顶部“读者服务 / 馆藏资源 / 借还办理 / 借阅服务”和底部“读者管理 / 图书管理 / 借还办理 / 借阅记录 / 退出登录”与已有页面切换重复；读者端也有对应的顶部“馆藏查询 / 我的借阅”和底部“图书查询 / 我的借阅 / 退出登录”。这些快捷入口已全部删除。
 
-| 项目 | 版本 / 说明 |
+- `src/app/main_window.cpp`：删除管理员/读者顶部快捷按钮及底部快捷图标栏的创建、布局、信号连接和相关旧类；保留主 `ServiceTabs` 标签栏作为唯一页内切换入口，保留右上角姓名、角色和独立“退出”按钮。
+- `src/main.cpp`：删除只供已移除入口使用的 `HeaderLinkButton`、`QuickServices`、`QuickServiceButton` 样式规则。
+- `tests/integration/tst_library_integration.cpp`：管理员与读者两条联调均新增断言，确认不再存在 `HeaderLinkButton`、`QuickServices`，同时仍存在右上 `HeaderLogoutButton`；原有登录角色分流、页签切换、馆藏与借还联动断言保留。
+- 改动统计：3 个文件，+6 / -103 行；`git diff --check` 通过。应用提交为 `17fc93c`（`refactor(ui): remove duplicate navigation shortcuts`）。
+
+清理后，管理员只看到主标签“读者管理 / 图书管理 / 借还办理 / 借阅记录”，读者只看到“图书查询 / 我的借阅”；两角色右上均只保留身份信息与退出。左侧中文小标题属于页面内功能分组，不是重复导航。
+
+## 2. 标准构建、全量测试与打包
+
+| 项目 | 本轮结果 |
 | --- | --- |
 | 系统 | Windows 11 Home China x64，10.0.26300 |
-| Qt | 6.9.3 `mingw_64`，`C:\Qt\6.9.3\mingw_64` |
-| 编译器 | MinGW GCC 13.1.0，`C:\Qt\Tools\mingw1310_64` |
-| 构建 | CMake 4.3.1-msvc1 + Ninja 1.13.2，Release |
-| 测试 | Qt Test 6.9.3，CTest 全量运行 |
-| 命令行 | Windows PowerShell 5.1（打包脚本）与 PowerShell 7（核验） |
-| 数据库 | SQLite，Qt `QSQLITE` 驱动 |
+| Qt / 编译器 | Qt 6.9.3 MinGW 64-bit；MinGW GCC 13.1.0 |
+| 构建 / 测试 | CMake 4.3.1-msvc1 + Ninja 1.13.2，Release；Qt Test 6.9.3 |
+| 全新构建 | Release 配置成功，104 个构建目标完成 |
+| 全量 CTest | **10/10 组通过，0 失败；93 条 Qt Test 记录通过（含生命周期钩子）** |
+| 打包脚本内 CTest | `100% tests passed, 0 tests failed out of 10`，`Total Test time (real) = 4.06 sec` |
+| 独立 `ctest -V` | 同上 10/10；`Total Test time (real) = 5.63 sec` |
 
-各模块报告中作者阶段的 Qt 6.12.0、CMake 3.30.5 和旧演示账号属于历史，不是本轮环境或凭据。
+独立 `ctest -V` 的十组 Qt Test Totals 为 `catalog_service` 18、`catalog_ui` 13、`accounts` 7、`accounts_ui` 6、`library_integration` 3、`reader` 19、`demo_catalog` 7、`circulation_rollback` 6、`circulation_due_statistics` 8、`admin_circulation` 6，总计 93 条通过、0 失败。生命周期钩子计入 Qt Test 记录数，不等同于 93 个独立业务场景。
 
-## 2. 标准构建与完整 CTest
+使用 `tools/build-windows-package.ps1` 在同一 Release 构建上完成全量测试、`windeployqt` 部署、隔离烟雾测试和 ZIP 生成。隔离环境精简 `PATH`，结果 `Result: Passed`：演示模式启动到“登录 - 图书管理系统”并创建 53,248 字节演示库；正常模式显示“创建初始管理员”，自动创建并登录初始管理员，正常库 45,056 字节（`InitialAdminFlow: Passed`）。部署只有非致命可选图形组件提示，不影响启动。
 
-从 `8c6ca49` 在全新的 Release 构建目录执行 `tools/build-windows-package.ps1`，脚本完成配置、构建、全量 CTest、部署、隔离烟雾测试与 ZIP 生成。另用同一构建目录执行 `ctest -V` 核对分组记录数。
+## 3. 最新交付产物
 
-**CTest 10/10 全部通过，0 失败；93 条 Qt Test 记录通过（包含生命周期钩子，不等同于 93 个业务场景）。** 打包流程中的汇总为 `100% tests passed, 0 tests failed out of 10`，`Total Test time (real) = 4.71 sec`。
+- 构建来源：应用提交 `17fc93c3b8d84604e0f7b7c63ee2952b4c147fa3`，Qt 6.9.3，Release，Windows x64。
+- 交付压缩包：`dist/qt-library-management-windows.zip`，**28,711,809 字节**，SHA256 `895CE9C0EE1EF58C0236E08D9F4D8A06E540ADAE43455A61350659F5221C16CF`。
+- 解压目录 `dist/qt-library-management`：32 个文件，68,245,477 字节。
+- 包内 `qt-library-management.exe`：3,740,086 字节，SHA256 `E3D9549733512214A654B87F8949B64DFB6F3D284F304B244B593C9C10FDD096`。
+- 包内 `VERSION.txt`：`Application: Qt Library Management`、`Git commit: 17fc93c`、`Qt version: 6.9.3`、`Build configuration: Release`、`Architecture: Windows x64`。
+- 演示账号保持不变：管理员张永昌 `25334162`、廖达雄 `24322075`；读者洪祥 `25334044`、梁健飞 `25334063`，账号和密码均为各自学号。打包脚本生成的演示库仍为 53,248 字节，自动化账号、资料扩展、旧库迁移与完整演示数据用例全部通过。
 
-| CTest 组 | 范围 | 结果 | Qt Test Totals | CTest 用时 |
-| --- | --- | --- | --- | --- |
-| `catalog_service` | 馆藏书目、搜索、库存规则 | Passed | 18 passed, 0 failed | 0.66 s |
-| `catalog_ui` | 馆藏界面、统计与真实千册数据 | Passed | 13 passed, 0 failed | 0.93 s |
-| `accounts` | 登录、密码哈希、角色、读者管理、注册与验证码、SQLite 账号仓储 | Passed | 7 passed, 0 failed | 0.21 s |
-| `accounts_ui` | 登录/注册控件交互、管理员读者资料界面、旧库迁移与备份 | Passed | 6 passed, 0 failed | 0.72 s |
-| `library_integration` | 四个学号账号身份与密码认证、账号/馆藏/借还联调 | Passed | 3 passed, 0 failed | 0.27 s |
-| `reader` | 读者端检索、借还与界面刷新 | Passed | 19 passed, 0 failed | 0.68 s |
-| `demo_catalog` | 千册演示数据、双语检索、学生演示账号及旧演示库原子升级 | Passed | 7 passed, 0 failed | 0.45 s |
-| `circulation_rollback` | 借书、还书、管理员代办的失败回滚 | Passed | 6 passed, 0 failed | 0.18 s |
-| `circulation_due_statistics` | 30 天到期、超期、统计与旧库迁移 | Passed | 8 passed, 0 failed | 0.36 s |
-| `admin_circulation` | 管理员代办权限、校验与页面刷新 | Passed | 6 passed, 0 failed | 0.22 s |
+## 4. 最终 ZIP 真实桌面验收：两种角色的清理后界面
 
-本轮重点回归口径：
+把最终 ZIP 解压到独立目录，以 `--demo --database <全新验收库>` 启动解压出的可执行文件，不引用构建目录或单独安装的 Qt。使用桌面自动化操作真实窗口，整窗截图由工具抓取（1382×872，含系统标题栏）；验收完成后关闭程序。
 
-- 全新演示库四账号的学号、姓名、管理员/读者角色、启用状态、普通读者类型、空资料列及学号密码认证；核验数据库存储的是加盐哈希。
-- 旧演示库升级后保留 68 种 / 1,000 册馆藏与两笔未还、一笔已归还历史；四账号换成新学号和新显示名，额外用户及其密码保留；历史归还记录从原停用测试读者归到仍为读者的 2 号并保持经办人追溯一致。
-- 目标学号已被其他账号占用时，迁移报错且事务回滚，四个旧身份、旧资料与借阅关系均保持原样；删除冲突账号后重试成功。
-- 升级成功后再次用演示模式启动为无操作，不覆盖用户后来修改的密码。原停用账号拦截由自动化测试的临时库夹具覆盖，不再给默认演示库添加额外测试账号。
-
-## 3. 报告与证据索引
-
-| 范围 | 本轮验证结果 | 报告与截图 |
-| --- | --- | --- |
-| 管理员馆藏与借阅记录 | `catalog_service`、`catalog_ui` 共 31 条记录通过（27 个业务用例 + 4 个生命周期钩子） | [1 号模块测试记录](test-report-1.md)；文中旧账号是当时证据，不用于当前演示库 |
-| 读者查询、借还与我的借阅 | `reader` 19 条记录通过；洪祥的初始“我的借阅”含 1 条未还与 1 条已还历史 | [2 号模块测试记录](test-report-2.md)；正文旧包验收是 `93860a8` 历史证据 |
-| 到期、超期、统计、迁移与事务一致性 | `circulation_rollback`、`circulation_due_statistics`、`demo_catalog`、`library_integration`、`admin_circulation` 全部通过 | [数据库与借还模块验收记录](database-test-report.md)；当前默认演示身份与迁移契约见 [数据库契约](database-contract.md#演示数据) |
-| 账号、注册与读者资料 | `accounts` 7 条、`accounts_ui` 6 条记录通过；上一轮真实包注册链路记录仍属于 `2a9969e` | [四号模块测试记录](accounts-test-report.md)、[账号与会话接口说明](accounts-interface.md)、[上一轮完整报告](final-test-record-2a9969e.md) |
-| 学号演示账号与 Windows 交付 | 本轮全量 10/10 通过；最终 ZIP 隔离烟雾通过；四账号在真实解压包逐一登录成功 | 第 4 节与 [Windows 打包与启动验收](windows-packaging.md) |
-
-## 4. 最新交付包与真实桌面验收
-
-### 4.1 最终构建产物
-
-- 构建来源：`8c6ca49fb802f91aea049813d5146cca8d837ca0`，Qt 6.9.3，Release，Windows x64。
-- 交付压缩包：`dist/qt-library-management-windows.zip`，**28,715,392 字节**，SHA256 `376381EB5811C4B146596BF6A7D4A3C2726DF66D56FABE56FD417D421F8630B1`。
-- 解压运行目录 32 个文件、解压后 68,257,196 字节；包内 `qt-library-management.exe` 3,751,805 字节，SHA256 `7F0E49F7DFF579A8381F1B23A68FA8133FD70990D7E60B7BB8D9C6E645AD124A`。
-- `VERSION.txt`：`Application: Qt Library Management`、`Git commit: 8c6ca49`、`Qt version: 6.9.3`、`Build configuration: Release`、`Architecture: Windows x64`。
-- `windeployqt` 部署、精简 `PATH` 的独立临时目录烟雾测试和 ZIP 生成全部通过。烟雾结果 `Result: Passed`：演示模式打开“登录 - 图书管理系统”，创建 53,248 字节演示库；正常模式显示“创建初始管理员”，自动完成初始管理员创建、登录并创建 45,056 字节正常库（`InitialAdminFlow: Passed`）。部署只出现非致命的可选图形组件提示，不阻止运行。
-
-### 4.2 最终解压包真实桌面验收：四个学号账号逐一登录
-
-- 验收对象：把上面的**最终 ZIP**解压到独立目录，直接运行解压出的 `qt-library-management.exe --demo --database <全新验收库>`。使用全新的最终验收库，不清空、不复用任何用户个人库；进程环境不引用仓库构建目录或单独安装的 Qt 插件。桌面整窗截图由自动化工具抓取，1382×872，保留系统标题栏，副本保存在仓库图片目录。
-- 张永昌（`25334162`，管理员）：在登录页输入学号和同一学号密码，进入“图书管理系统 - 馆员工作台”，右上角显示姓名张永昌和“管理员”标识；馆员默认展示“读者管理”，两行读者学号 `25334044`、`25334063`，姓名洪祥、梁健飞，资料列“未填写”，类型“普通读者”，状态“正常”，底部“共 2 位读者”。见 [张永昌登录最终包后的馆员页](images/demo-accounts-8c6ca49-admin-zhang.png)。
-- 廖达雄（`24322075`，管理员）：退出并重新启动同一最终解压包，以学号作为用户名和密码登录成功，同样进入馆员工作台，右上角显示廖达雄和“管理员”，读者管理列出洪祥、梁健飞两位读者及“共 2 位读者”。见 [廖达雄登录最终包后的馆员页](images/demo-accounts-8c6ca49-admin-liao.png)。
-- 洪祥（`25334044`，读者）：重新启动最终包后登录成功，进入“图书管理系统 - 读者服务”，右上角显示洪祥及“读者”标识，不是馆员工作台。见 [洪祥登录最终包后的读者页](images/demo-accounts-8c6ca49-reader-hong.png)。
-- 梁健飞（`25334063`，读者）：重新启动最终包后登录成功，进入读者服务，右上角显示梁健飞及“读者”标识。见 [梁健飞登录最终包后的读者页](images/demo-accounts-8c6ca49-reader-liang.png)。
-- SQLite 交叉核对最终验收库（53,248 字节）：`users` 恰有四行，`id=1..4` 的 `username/display_name/role/is_active` 分别为 `25334162/张永昌/admin/1`、`25334044/洪祥/reader/1`、`25334063/梁健飞/reader/1`、`24322075/廖达雄/admin/1`；四人读者证号、院系、联系方式均为空串，读者类型均为普通读者。四个 `password_hash` 都是 PBKDF2-SHA256 带盐哈希（长度 90，以 `pbkdf2_sha256$` 开头），不是学号或其他明文；真实界面逐一认证成功证明学号密码可用。
-- 迁移后的初始业务数据核对：`loans` 中 `DEMO-001` 由 `reader_id=2` 洪祥借出且未归还，经办/借出方为 1 张永昌；`DEMO-002` 由 `reader_id=3` 梁健飞借出且未归还；`DEMO-003` 已归还历史归 `reader_id=2`，`returned_at=2026-12-01T05:00:00Z`，借出/归还经办字段为 `returned_by=1`、`return_operator_id=1`，历史 `borrowed_by=2`。馆藏仍为 68 种（67 种在架、1 种下架），在架可借合计 997 册，与初始两册借出状态一致。
-- 结论：最终 ZIP 无需安装 Qt 即可启动；四张真实界面截图、四次独立登录与 SQLite 查询相互印证，两个管理员姓名/角色与两个读者姓名/角色均正确。此轮真实界面验收针对新演示账号；管理员借还、注册及资料编辑的完整流程由全量自动化用例覆盖，上文未把自动化测试说成重新手工操作。
+- **管理员**：以张永昌 `25334162 / 25334162` 登录，窗口标题“图书管理系统 - 馆员工作台”，右上显示“张永昌”“管理员”和“退出”。界面顶部不再出现“读者服务 / 馆藏资源 / 借还办理 / 借阅服务”横排按钮，底部不再出现“读者管理 / 图书管理 / 借还办理 / 借阅记录 / 退出登录”图标栏；仅保留主标签栏与页面。默认“读者管理”页仍显示洪祥 `25334044`、梁健飞 `25334063` 两位读者。见 [管理员清理后整窗截图](images/ui-clean-17fc93c-admin.png)。
+- **读者**：关闭管理员程序后重新启动同一最终解压包，以洪祥 `25334044 / 25334044` 登录，窗口标题“图书管理系统 - 读者服务”，右上显示“洪祥”“读者”和“退出”。顶部不再出现“馆藏查询 / 我的借阅”横排快捷按钮，底部不再出现“图书查询 / 我的借阅 / 退出登录”图标栏；仅保留主标签“图书查询 / 我的借阅”及查询页。见 [读者清理后整窗截图](images/ui-clean-17fc93c-reader.png)。
+- **交叉证据**：真实窗口截图、清理后控件可访问树（管理员可见 tab 仅有读者管理/图书管理/借还办理/借阅记录，读者仅有图书查询/我的借阅；均无旧快捷按钮控件）、集成测试否定断言和源码删除相互一致。本轮真实界面抽查管理员与读者各一名；其余账号身份、密码、角色分流及全业务流程由已通过的全量自动化回归覆盖，不把自动化说成另行人工验收。
 
 ## 5. 历史记录与边界
 
-- [2a9969e 最终测试记录（本轮变更前归档）](final-test-record-2a9969e.md)：基线 `2a9969e` 的 CTest 10/10、90 条 Qt Test 记录、旧 Windows 包指纹及真实注册→新读者登录→管理员可见验收。该轮 ZIP 和旧账号仅作历史证据，不能替代本轮包。
-- [Windows 打包与启动验收](windows-packaging.md) 保留各轮生产构建的包大小、SHA256、烟雾结果和验收摘要；其历史节的旧账号均按其所属包理解。
-- “第二台电脑人工验收”7 项仍需在另一台干净的实体 Windows 10/11 x64 电脑上逐项完成，本机隔离启动和真实界面验收不能替代，issue #9 保持打开。
-- 续借、预约、并发压力测试、“记住我/下次免密登录”和服务端验证码等仍是已知边界。演示账号使用统一学号口令仅为本课程演示授权，不是生产安全配置；数据库仍只存加盐哈希。课堂演示答辩、最终提交状态确认和第二台电脑验收由人工完成。
+- [8c6ca49 测试与学号账号验收记录](final-test-record-8c6ca49.md)：上一轮四学号演示账号与旧包完整证据，其截图保留当时带重复入口的界面，仅作历史。
+- [Windows 打包与启动验收](windows-packaging.md)：保留各轮产物指纹、烟雾和验收摘要；最新口径以本文件与其中 `17fc93c` 节为准。
+- “第二台电脑人工验收”7 项仍须在另一台干净的实体 Windows 10/11 x64 电脑上完成；本机隔离启动和真实窗口验收不能替代，issue #9 保持打开、清单保持未勾选。
+- 本次只删除重复界面入口，不影响登录、注册、读者资料、借还办理、查询、统计、数据库及其迁移契约；这些能力的报告与接口说明继续有效，其中提及已删除快捷入口的旧句子属于历史实现。

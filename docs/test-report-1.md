@@ -172,7 +172,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build-local.ps1 -Run
   `adminReturnBook(admin, loanId)`；读者自助接口保持原语义，借还时写入经办人。
 - `src/catalog/admin_circulation_page.*`：管理员借还办理页（读者下拉、图书搜索、借出、未还记录、
   全部未还记录勾选、归还确认）；读者列表经 `ReaderChoice` 适配器由 4 号 `ReaderAccountService` 提供。
-- `src/app/main_window.cpp`：管理员导航增加“借还办理”页签与快捷入口，切换页面时刷新。
+- `src/app/main_window.cpp`：管理员导航增加“借还办理”页签与快捷入口，切换页面时刷新（该轮快捷入口属于历史实现；`17fc93c` 已删除与主标签栏重复的顶部和底部入口）。
 - `db/schema.sql` + `src/app/library_database.cpp`：`loans.borrowed_by/returned_by` 字段与旧库迁移。
 - `tests/circulation/tst_admin_circulation.cpp`：新增 4 个用例。
 
