@@ -43,6 +43,8 @@ QVariant BookTableModel::data(const QModelIndex &index, int role) const
         case ColCode: return book.code;
         case ColTitle: return book.title;
         case ColAuthor: return book.author;
+        case ColCategory:
+            return book.categoryName.isEmpty() ? QStringLiteral("未分类") : book.categoryName;
         case ColTotal: return book.totalCount;
         case ColAvailable: return book.availableCount;
         default: break;
@@ -92,6 +94,7 @@ QVariant BookTableModel::headerData(int section, Qt::Orientation orientation, in
         case ColCode: return QStringLiteral("图书编号");
         case ColTitle: return QStringLiteral("书名");
         case ColAuthor: return QStringLiteral("作者");
+        case ColCategory: return QStringLiteral("分类");
         case ColTotal: return QStringLiteral("馆藏");
         case ColAvailable: return QStringLiteral("可借");
         default: break;

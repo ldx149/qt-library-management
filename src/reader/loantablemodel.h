@@ -19,7 +19,8 @@ public:
         ColCode = 0,   // 图书编号
         ColTitle,      // 书名
         ColBorrowedAt, // 借出时间
-        ColStatus,     // 归还状态
+        ColDueAt,      // 应还时间
+        ColStatus,     // 期限 / 归还状态
         ColumnCount
     };
 

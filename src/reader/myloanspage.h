@@ -52,6 +52,9 @@ private:
     QPushButton *m_returnButton = nullptr;
     QTableView *m_table = nullptr;
     QLabel *m_status = nullptr;
+    QLabel *m_activeCountLabel = nullptr;
+    QLabel *m_overdueCountLabel = nullptr;
+    QLabel *m_totalCountLabel = nullptr;
 
     LoanTableModel m_model;
     QSortFilterProxyModel *m_proxy = nullptr;

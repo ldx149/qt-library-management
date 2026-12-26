@@ -21,8 +21,14 @@
 #include "reader/uinotifier.h"
 
 #include <QDir>
+#include <QBrush>
+#include <QCheckBox>
+#include <QColor>
+#include <QComboBox>
+#include <QDateTime>
 #include <QFile>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QSqlQuery>
 #include <QTableView>
@@ -110,11 +116,13 @@ private slots:
     void invalidSessionIsRejected();
 
     // ---- 界面层 ----
-    void emptyKeywordShowsHint();
+    void defaultBrowseShowsActiveBooksByPage();
+    void searchSupportsCategoryAvailabilityAndPaging();
     void noStockRowDisablesBorrowButton();
     void borrowRefreshesBothPages();
     void returnUpdatesStatusAndRestoresStock();
     void failureIsReportedAndStockStillRefreshes();
+    void loanTermsSummaryAndOverdueFilter();
 
 private:
     int insertBook(const QString &code, const QString &title, const QString &author,
@@ -226,6 +234,7 @@ void TestReader::searchesChineseTitleAndAuthor()
     QCOMPARE(byTitle.value.first().code, QStringLiteral("DEMO-001"));
     QCOMPARE(byTitle.value.first().totalCount, 2);
     QCOMPARE(byTitle.value.first().availableCount, 1);
+    QCOMPARE(byTitle.value.first().categoryName, QStringLiteral("科幻文学"));
 
     const auto byAuthor = m_adapter->searchBooks(readerA(), QStringLiteral("顾小舟"));
     QVERIFY2(byAuthor.ok, qPrintable(byAuthor.message));
@@ -393,15 +402,81 @@ void TestReader::invalidSessionIsRejected()
 
 // ---------------- 界面层 ----------------
 
-void TestReader::emptyKeywordShowsHint()
+void TestReader::defaultBrowseShowsActiveBooksByPage()
 {
     SearchBookPage page(m_adapter.get(), readerA());
-    auto *table = page.findChild<QTableView *>();
-    QVERIFY(table);
+    auto *table = page.findChild<QTableView *>(QStringLiteral("BookResultTable"));
+    auto *status = page.findChild<QLabel *>(QStringLiteral("BookResultStatusLabel"));
+    auto *pageLabel = page.findChild<QLabel *>(QStringLiteral("PageIndicatorLabel"));
+    auto *next = page.findChild<QPushButton *>(QStringLiteral("NextPageButton"));
+    QVERIFY(table && status && pageLabel && next);
 
-    page.search(QString());
+    QSqlQuery countQuery(m_storage->database());
+    QVERIFY(countQuery.exec(QStringLiteral("SELECT COUNT(*) FROM books WHERE is_active = 1")));
+    QVERIFY(countQuery.next());
+    const int activeCount = countQuery.value(0).toInt();
+
+    QCOMPARE(table->model()->rowCount(), 10);
+    QVERIFY(status->text().contains(QStringLiteral("共 %1 条结果").arg(activeCount)));
+    QVERIFY(pageLabel->text().startsWith(QStringLiteral("第 1 / ")));
+    QVERIFY(next->isEnabled());
+}
+
+void TestReader::searchSupportsCategoryAvailabilityAndPaging()
+{
+    SearchBookPage page(m_adapter.get(), readerA());
+    auto *table = page.findChild<QTableView *>(QStringLiteral("BookResultTable"));
+    auto *category = page.findChild<QComboBox *>(QStringLiteral("CategoryFilterCombo"));
+    auto *availableOnly = page.findChild<QCheckBox *>(QStringLiteral("AvailableOnlyCheckBox"));
+    auto *keyword = page.findChild<QLineEdit *>(QStringLiteral("BookKeywordEdit"));
+    auto *searchButton = page.findChild<QPushButton *>(QStringLiteral("BookSearchButton"));
+    auto *resetButton = page.findChild<QPushButton *>(QStringLiteral("BookResetButton"));
+    auto *status = page.findChild<QLabel *>(QStringLiteral("BookResultStatusLabel"));
+    auto *pageLabel = page.findChild<QLabel *>(QStringLiteral("PageIndicatorLabel"));
+    auto *next = page.findChild<QPushButton *>(QStringLiteral("NextPageButton"));
+    QVERIFY(table && category && availableOnly && keyword && searchButton && resetButton
+            && status && pageLabel && next);
+
+    int jinYongIndex = category->findText(QStringLiteral("武侠"));
+    QVERIFY(jinYongIndex >= 0);
+    category->setCurrentIndex(jinYongIndex);
+    QCOMPARE(table->model()->rowCount(), 10);
+    QVERIFY(status->text().contains(QStringLiteral("共 15 条结果")));
+    QVERIFY(pageLabel->text() == QStringLiteral("第 1 / 2 页"));
+    for (int row = 0; row < table->model()->rowCount(); ++row) {
+        QCOMPARE(table->model()
+                     ->index(row, BookTableModel::ColCategory)
+                     .data()
+                     .toString(),
+                 QStringLiteral("武侠"));
+    }
+    next->click();
+    QCOMPARE(table->model()->rowCount(), 5);
+    QVERIFY(pageLabel->text() == QStringLiteral("第 2 / 2 页"));
+
+    resetButton->click();
+    QCOMPARE(table->model()->rowCount(), 10);
+
+    int literatureIndex = category->findText(QStringLiteral("文学"));
+    QVERIFY(literatureIndex >= 0);
+    category->setCurrentIndex(literatureIndex);
+    QCOMPARE(table->model()->rowCount(), 1);
+    QCOMPARE(table->model()->index(0, BookTableModel::ColCode).data().toString(),
+             QStringLiteral("DEMO-002"));
+    availableOnly->setChecked(true);
     QCOMPARE(table->model()->rowCount(), 0);
-    QVERIFY(modelContainsText(page, QStringLiteral("请输入关键字")));
+    QVERIFY(status->text().contains(QStringLiteral("没有找到匹配的图书")));
+
+    resetButton->click();
+    keyword->setText(QStringLiteral("星港"));
+    searchButton->click();
+    QCOMPARE(table->model()->rowCount(), 1);
+    category->setCurrentIndex(category->findText(QStringLiteral("武侠")));
+    QCOMPARE(table->model()->rowCount(), 0);
+    category->setCurrentIndex(category->findText(QStringLiteral("科幻文学")));
+    QCOMPARE(table->model()->rowCount(), 1);
+    QCOMPARE(table->model()->index(0, BookTableModel::ColCode).data().toString(),
+             QStringLiteral("DEMO-001"));
 }
 
 void TestReader::noStockRowDisablesBorrowButton()
@@ -459,8 +534,8 @@ void TestReader::borrowRefreshesBothPages()
     QCOMPARE(loans->model()->rowCount(), 3);
     const int loanRow = rowForCode(*loans->model(), LoanTableModel::ColCode, QStringLiteral("TST-001"));
     QVERIFY(loanRow >= 0);
-    QCOMPARE(loans->model()->index(loanRow, LoanTableModel::ColStatus).data().toString(),
-             QStringLiteral("未归还"));
+    QVERIFY(loans->model()->index(loanRow, LoanTableModel::ColStatus).data().toString()
+                .startsWith(QStringLiteral("未归还")));
 }
 
 void TestReader::returnUpdatesStatusAndRestoresStock()
@@ -496,8 +571,11 @@ void TestReader::returnUpdatesStatusAndRestoresStock()
     QVERIFY(returnBook->isEnabled());
     returnBook->click();
 
-    // 状态变成已归还，按钮禁用，查书页可借恢复
-    QVERIFY(loans->model()->index(loanRow, LoanTableModel::ColStatus).data().toString()
+    // 归还后期限状态排序会把记录移到已归还区域，需按编号重新定位。
+    const int returnedLoanRow =
+        rowForCode(*loans->model(), LoanTableModel::ColCode, QStringLiteral("TST-002"));
+    QVERIFY(returnedLoanRow >= 0);
+    QVERIFY(loans->model()->index(returnedLoanRow, LoanTableModel::ColStatus).data().toString()
                 .startsWith(QStringLiteral("已归还")));
     QVERIFY(!returnBook->isEnabled());
     QCOMPARE(books->model()->index(bookRow, BookTableModel::ColAvailable).data().toInt(), 1);
@@ -542,6 +620,73 @@ void TestReader::failureIsReportedAndStockStillRefreshes()
     // 关键行为：失败也要刷新，界面上的可借量必须变成真实值 0，按钮随之禁用
     QCOMPARE(books->model()->index(row, BookTableModel::ColAvailable).data().toInt(), 0);
     QVERIFY(!borrow->isEnabled());
+}
+
+void TestReader::loanTermsSummaryAndOverdueFilter()
+{
+    const int bookId = insertBook(QStringLiteral("TERM-001"), QStringLiteral("超期测试书"),
+                                  QStringLiteral("测试作者"), 1, 1);
+    QVERIFY(bookId > 0);
+    QVERIFY(m_adapter->borrowBook(readerA(), bookId).ok);
+    const int overdueLoanId = firstLoanIdFor(QStringLiteral("TERM-001"));
+    QVERIFY(overdueLoanId > 0);
+
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    auto updateDue = [this](int loanId,
+                            const QDateTime &borrowedAt,
+                            const QDateTime &dueAt) {
+        QSqlQuery query(m_storage->database());
+        query.prepare(QStringLiteral(
+            "UPDATE loans SET borrowed_at = ?, due_at = ? WHERE id = ?"));
+        query.addBindValue(borrowedAt.toUTC().toString(Qt::ISODate));
+        query.addBindValue(dueAt.toUTC().toString(Qt::ISODate));
+        query.addBindValue(loanId);
+        return query.exec();
+    };
+
+    // 固定三条记录：正常在借、确定超期、已归还但原到期日已过。
+    QVERIFY(updateDue(1, now.addDays(-5), now.addDays(10)));
+    QVERIFY(updateDue(3, now.addDays(-40), now.addDays(-10)));
+    QVERIFY(updateDue(overdueLoanId, now.addDays(-40), now.addDays(-5).addSecs(60)));
+
+    MyLoansPage page(m_adapter.get(), readerA());
+    auto *table = page.findChild<QTableView *>(QStringLiteral("LoanTable"));
+    auto *filter = page.findChild<QComboBox *>(QStringLiteral("LoanFilterCombo"));
+    auto *active = page.findChild<QLabel *>(QStringLiteral("ActiveLoanCountLabel"));
+    auto *overdue = page.findChild<QLabel *>(QStringLiteral("OverdueLoanCountLabel"));
+    auto *total = page.findChild<QLabel *>(QStringLiteral("TotalLoanCountLabel"));
+    QVERIFY(table && filter && active && overdue && total);
+
+    QCOMPARE(active->text(), QStringLiteral("当前在借 2"));
+    QCOMPARE(overdue->text(), QStringLiteral("当前超期 1"));
+    QCOMPARE(total->text(), QStringLiteral("总记录 3"));
+
+    const int overdueRow =
+        rowForCode(*table->model(), LoanTableModel::ColCode, QStringLiteral("TERM-001"));
+    QVERIFY(overdueRow >= 0);
+    const QModelIndex statusIndex = table->model()->index(overdueRow, LoanTableModel::ColStatus);
+    const QModelIndex dueIndex = table->model()->index(overdueRow, LoanTableModel::ColDueAt);
+    QVERIFY(statusIndex.data().toString().contains(QStringLiteral("已超期")));
+    QVERIFY(!dueIndex.data().toString().isEmpty());
+    QCOMPARE(statusIndex.data(Qt::ForegroundRole).value<QBrush>().color(),
+             QColor(0xB4, 0x23, 0x18));
+
+    // 默认按期限状态排序，超期记录位于已归还记录之前。
+    QVERIFY(table->model()->index(0, LoanTableModel::ColStatus).data().toString()
+                .contains(QStringLiteral("已超期")));
+
+    filter->setCurrentIndex(filter->findText(QStringLiteral("仅超期")));
+    QCOMPARE(table->model()->rowCount(), 1);
+    QCOMPARE(table->model()->index(0, LoanTableModel::ColCode).data().toString(),
+             QStringLiteral("TERM-001"));
+
+    filter->setCurrentIndex(filter->findText(QStringLiteral("仅未归还")));
+    QCOMPARE(table->model()->rowCount(), 2);
+
+    filter->setCurrentIndex(filter->findText(QStringLiteral("仅已归还")));
+    QCOMPARE(table->model()->rowCount(), 1);
+    QVERIFY(table->model()->index(0, LoanTableModel::ColStatus).data().toString()
+                .startsWith(QStringLiteral("已归还")));
 }
 
 QTEST_MAIN(TestReader)

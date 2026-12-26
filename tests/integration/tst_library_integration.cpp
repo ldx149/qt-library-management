@@ -147,8 +147,8 @@ void TestLibraryIntegration::readerBorrowReturnAndAdminView()
     QCOMPARE(readerPages->currentIndex(), 1);
     int loanRow = loanRowForBook(*myLoans->model(), bookCode);
     QVERIFY(loanRow >= 0);
-    QCOMPARE(myLoans->model()->index(loanRow, LoanTableModel::ColStatus).data().toString(),
-             QStringLiteral("未归还"));
+    QVERIFY(myLoans->model()->index(loanRow, LoanTableModel::ColStatus).data().toString()
+                .startsWith(QStringLiteral("未归还")));
     adminTabs->setCurrentIndex(1);
     adminTabs->setCurrentIndex(3);
     QCOMPARE(allLoans->rowCount(), 4);

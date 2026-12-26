@@ -107,8 +107,10 @@ CatalogService::CatalogService(QSqlDatabase database)
 BookRecord CatalogService::loadBook(int bookId, BusinessError *error, QString *message) const
 {
     QSqlQuery query(m_db);
-    query.prepare(QStringLiteral("SELECT id, code, title, author, total_count, available_count, is_active "
-                                 "FROM books WHERE id = ?"));
+    query.prepare(QStringLiteral(
+        "SELECT b.id, b.code, b.title, b.author, b.total_count, b.available_count, "
+        "b.is_active, b.category_id, COALESCE(c.name, '未分类') "
+        "FROM books b LEFT JOIN categories c ON c.id = b.category_id WHERE b.id = ?"));
     query.addBindValue(bookId);
     if (!query.exec()) {
         *error = mapSqlError(query.lastError(), message);
@@ -128,6 +130,8 @@ BookRecord CatalogService::loadBook(int bookId, BusinessError *error, QString *m
     book.totalCount = query.value(4).toInt();
     book.availableCount = query.value(5).toInt();
     book.isActive = query.value(6).toInt() != 0;
+    book.categoryId = query.value(7).toInt();
+    book.categoryName = query.value(8).toString();
 
     *error = BusinessError::None;
     message->clear();
@@ -150,14 +154,16 @@ BookListResult CatalogService::searchBooks(const UserSession &session,
     const QString trimmed = keyword.trimmed();
 
     QString sql = QStringLiteral(
-        "SELECT id, code, title, author, total_count, available_count, is_active FROM books WHERE 1 = 1");
+        "SELECT b.id, b.code, b.title, b.author, b.total_count, b.available_count, "
+        "b.is_active, b.category_id, COALESCE(c.name, '未分类') "
+        "FROM books b LEFT JOIN categories c ON c.id = b.category_id WHERE 1 = 1");
     if (!showInactive)
-        sql += QStringLiteral(" AND is_active = 1");
+        sql += QStringLiteral(" AND b.is_active = 1");
     if (!trimmed.isEmpty())
-        sql += QStringLiteral(" AND (title LIKE ? ESCAPE '\\'"
-                              " OR author LIKE ? ESCAPE '\\'"
-                              " OR code LIKE ? ESCAPE '\\')");
-    sql += QStringLiteral(" ORDER BY title COLLATE NOCASE, id");
+        sql += QStringLiteral(" AND (b.title LIKE ? ESCAPE '\\'"
+                              " OR b.author LIKE ? ESCAPE '\\'"
+                              " OR b.code LIKE ? ESCAPE '\\')");
+    sql += QStringLiteral(" ORDER BY b.title COLLATE NOCASE, b.id");
 
     QSqlQuery query(m_db);
     if (!query.prepare(sql)) {
@@ -184,6 +190,8 @@ BookListResult CatalogService::searchBooks(const UserSession &session,
         book.totalCount = query.value(4).toInt();
         book.availableCount = query.value(5).toInt();
         book.isActive = query.value(6).toInt() != 0;
+        book.categoryId = query.value(7).toInt();
+        book.categoryName = query.value(8).toString();
         result.books.append(book);
     }
     return result;

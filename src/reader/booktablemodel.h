@@ -21,6 +21,7 @@ public:
         ColCode = 0,   // 图书编号
         ColTitle,      // 书名
         ColAuthor,     // 作者
+        ColCategory,   // 分类
         ColTotal,      // 馆藏
         ColAvailable,  // 可借
         ColumnCount

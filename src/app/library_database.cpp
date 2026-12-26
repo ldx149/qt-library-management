@@ -404,6 +404,31 @@ bool upgradeLegacyDemoAccounts(const QSqlDatabase &database, const PasswordHashe
     }
     return true;
 }
+
+bool upgradeDemoBookCategories(const QSqlDatabase &database, QString *error)
+{
+    const QStringList statements = {
+        QStringLiteral(
+            "INSERT OR IGNORE INTO categories (id, name) VALUES "
+            "(2, '武侠'), (3, '世界名著'), (4, '科幻文学'), (5, '文学'), (6, '历史')"),
+        QStringLiteral("UPDATE books SET category_id = 4 "
+                       "WHERE code = 'DEMO-001' AND category_id = 1"),
+        QStringLiteral("UPDATE books SET category_id = 5 "
+                       "WHERE code = 'DEMO-002' AND category_id = 1"),
+        QStringLiteral("UPDATE books SET category_id = 6 "
+                       "WHERE code = 'DEMO-003' AND category_id = 1"),
+        QStringLiteral("UPDATE books SET category_id = 2 "
+                       "WHERE code LIKE 'JINYONG-%' AND category_id = 1"),
+        QStringLiteral("UPDATE books SET category_id = 3 "
+                       "WHERE code LIKE 'CLASSIC-%' AND category_id = 1"),
+    };
+    for (const QString &statement : statements) {
+        if (!execute(database, statement, error)) {
+            return false;
+        }
+    }
+    return true;
+}
 } // namespace
 
 LibraryDatabase::~LibraryDatabase()
@@ -544,7 +569,8 @@ bool LibraryDatabase::seedDemo(const PasswordHasher &passwordHasher, QString *er
             return false;
         }
         if (*appId == demoApplicationId) {
-            return upgradeLegacyDemoAccounts(m_database, passwordHasher, error);
+            return upgradeLegacyDemoAccounts(m_database, passwordHasher, error)
+                && upgradeDemoBookCategories(m_database, error);
         }
 
         const auto hasData = readInteger(m_database, QStringLiteral(

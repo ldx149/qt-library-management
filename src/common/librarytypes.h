@@ -37,6 +37,8 @@ struct BookInfo {
     int totalCount = 0;      // total_count 馆藏总量
     int availableCount = 0;  // available_count 可借数量
     bool isActive = true;    // is_active 是否在架
+    int categoryId = 1;      // categories.id
+    QString categoryName = QStringLiteral("未分类"); // 分类显示名
 
     bool canBorrow() const { return isActive && availableCount > 0; }
 };
@@ -49,6 +51,9 @@ struct LoanInfo {
     QString bookTitle;       // 冗余用于显示
     QDateTime borrowedAt;    // borrowed_at 借出时间
     QDateTime returnedAt;    // returned_at 空表示未归还
+    QDateTime dueAt;         // due_at 应还时间
+    bool isOverdue = false;  // 仅未归还且已超期
+    int overdueDays = 0;     // 当前超期天数，不足一天按一天计
 
     bool isReturned() const { return returnedAt.isValid(); }
 };

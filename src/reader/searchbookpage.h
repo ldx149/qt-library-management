@@ -16,6 +16,8 @@
 
 class ReaderService;
 
+class QCheckBox;
+class QComboBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -45,24 +47,42 @@ private slots:
     void onSearch();
     void onReset();
     void onBorrow();
+    void onFiltersChanged();
+    void onPagePrevious();
+    void onPageNext();
+    void onSortChanged(int column, Qt::SortOrder order);
     void updateActionState();
 
 private:
     void buildUi();
+    void loadCategoryOptions();
+    void executeSearch(bool preservePage);
+    void applyView();
+    void sortFilteredBooks();
     void showStatus(const QString &text);
 
     ReaderService *m_service = nullptr;
     lib::UserSession m_session;
 
     QLineEdit *m_keywordEdit = nullptr;
+    QComboBox *m_categoryCombo = nullptr;
+    QCheckBox *m_availableOnlyCheck = nullptr;
     QPushButton *m_searchButton = nullptr;
     QPushButton *m_resetButton = nullptr;
+    QPushButton *m_previousPageButton = nullptr;
+    QPushButton *m_nextPageButton = nullptr;
     QPushButton *m_borrowButton = nullptr;
     QTableView *m_table = nullptr;
     QLabel *m_status = nullptr;
+    QLabel *m_pageLabel = nullptr;
 
     BookTableModel m_model;
     QSortFilterProxyModel *m_proxy = nullptr;
+    QList<lib::BookInfo> m_sourceBooks;
+    QList<lib::BookInfo> m_filteredBooks;
+    int m_currentPage = 1;
+    int m_sortColumn = BookTableModel::ColCode;
+    Qt::SortOrder m_sortOrder = Qt::AscendingOrder;
 };
 
 #endif // SEARCHBOOKPAGE_H

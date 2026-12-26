@@ -4,6 +4,28 @@
 
 > 历史口径（2026-12-21）：本文的构建结果与读者端真实交付包验收属于 `93860a8`。最新应用集成基线 `8c6ca49` 已重建并通过 10 组 CTest、93 条 Qt Test 记录，`reader` 19 条记录全部通过；最终 ZIP 的真实桌面验收逐一确认了洪祥（`25334044`）和梁健飞（`25334063`）两位读者用学号登录后的姓名与读者服务分流，并核对初始两笔未还、一笔已还历史迁移后的读者归属。`bcbad2d` 管理员借还、`2a9969e` 注册链路保留为历史，统一记录见 [最终测试记录](final-test-record.md)。
 
+## 0. 读者端展示优化增补
+
+基线：`main` `c251091`。本轮按《图书管理系统展示优化清单》完成读者端展示优化：
+
+- 图书查询进入页面即默认展示在架图书，不再要求先输入关键字。
+- 新增“全部分类 / 武侠 / 世界名著 / 科幻文学 / 文学 / 历史”分类筛选、“仅看可借”筛选，并可与关键字组合。
+- 查询结果按每页 10 条分页，保留列排序、重置、无结果提示和借阅按钮禁用规则。
+- 书目模型新增分类字段；读者服务适配器从 `books/categories` 读取分类。
+- 我的借阅新增应还时间、剩余天数、超期天数；“当前超期”记录整行红色高亮，已归还记录保持灰色。
+- 我的借阅顶部显示“当前在借 / 当前超期 / 总记录”，筛选增加“仅超期”，默认按超期、未还、已还顺序排列。
+- 借阅成功与归还成功提示补充“已加入我的借阅”“可借库存已恢复”等下一步信息。
+- 演示数据新增 5 个业务分类并写入既有千册书目；旧演示库以原 `category_id = 1` 的记录为限做幂等补充分类，不覆盖手工分类。
+
+本轮在 Qt 6.12.0 + MinGW GCC 13.1.0 下执行完整 CTest：**10/10 通过**；`tst_reader` 为 **21 passed, 0 failed**（19 个业务用例 + 2 个生命周期钩子）。
+
+真实桌面截图：
+
+- [默认浏览、分类/可借筛选与分页](images/reader-optimized-search.png)
+- [应还/超期、统计栏、红色高亮与超期筛选](images/reader-optimized-loans.png)
+
+截图使用最新学号读者账号洪祥（`25334044`）和全新演示库；为展示超期状态，在截图库中将一条未还记录的应还时间设为过去日期。
+
 ## 1. 环境与验证阶段
 
 | 项目 | 最终收口验证（本报告主结果） | 作者返工阶段 |
@@ -27,26 +49,26 @@ cmake --build build
 ctest --test-dir build --output-on-failure -V -R reader
 ```
 
-最终回归同时运行了 7 组全量测试。其中读者端输出：
+本轮展示优化后同时运行了 10 组全量测试。其中读者端输出：
 
 ```text
-5/7 Test #5: reader ...........................   Passed    0.65 sec
-5: Totals: 19 passed, 0 failed, 0 skipped, 0 blacklisted, 593ms
+6/10 Test #6: reader ...........................   Passed 0.91 sec
+Totals: 21 passed, 0 failed, 0 skipped, 0 blacklisted
 ```
 
-作者返工阶段曾在受限终端以 moc + g++ 直接编译同一批源文件，得到 `19 passed, 0 failed`（903 ms）。该结果只作历史记录；收口时已在最终 `main` 上用标准 CMake + CTest 重新验证，不再有待补录项。
+较早返工阶段在 Qt 6.9.3 下的 `19 passed` 与 `7/7` 结果保留为历史证据；本轮 Qt 6.12.0 标准 CMake + CTest 结果以 `21 passed` 和 `10/10` 为准。
 
 ## 3. 结果汇总
 
 ```text
-Qt Test Totals: 19 passed, 0 failed, 0 skipped, 0 blacklisted  (593 ms)
-CTest: reader Passed；最终 main 全量 7/7 通过
+Qt Test Totals: 21 passed, 0 failed, 0 skipped, 0 blacklisted
+CTest: reader Passed；全量 10/10 通过
 ```
 
-19 条 Qt Test 记录含 `initTestCase` / `cleanupTestCase` 两个钩子，业务用例 17 个：
+21 条 Qt Test 记录含 `initTestCase` / `cleanupTestCase` 两个钩子，业务用例 19 个：
 
 - 服务层 12 例：检索 5 例 + 借还异常 7 例；
-- 界面层 5 例：提示、按钮状态、两页刷新。
+- 界面层 7 例：默认浏览、分类/可借/分页、按钮状态、两页刷新、应还超期与统计。
 
 ## 4. 服务层用例（`tests/tst_reader.cpp`）
 
@@ -69,11 +91,13 @@ CTest: reader Passed；最终 main 全量 7/7 通过
 
 | 用例 | 验证点 | 结果 |
 | --- | --- | --- |
-| `emptyKeywordShowsHint` | 空关键字：表格 0 行，状态栏出现"请输入关键字" | 通过 |
+| `defaultBrowseShowsActiveBooksByPage` | 不输入关键字：默认展示 10 条在架图书，状态显示在架总数，分页为第 1 页且“下一页”可用 | 通过 |
+| `searchSupportsCategoryAvailabilityAndPaging` | “武侠”15 条分 2 页；分类与“仅看可借”组合；关键字与分类组合；重置与无结果提示 | 通过 |
 | `noStockRowDisablesBorrowButton` | 选中可借为 0 的行后"借阅选中图书"禁用 | 通过 |
 | `borrowRefreshesBothPages` | 借出后查书页可借 2→1，我的借阅多出一条"未归还" | 通过 |
 | `returnUpdatesStatusAndRestoresStock` | 归还后状态变为"已归还"、按钮禁用、查书页可借恢复 1 | 通过 |
 | `failureIsReportedAndStockStillRefreshes` | 绕过界面把库存改为 0 后点借阅：捕获"借阅失败"提示、`QSignalSpy` 计数 1、界面可借变为 0、按钮禁用 | 通过 |
+| `loanTermsSummaryAndOverdueFilter` | 固定正常在借、确定超期、历史已归还三条记录；统计栏、应还时间、超期文字、红色高亮、默认排序和“仅超期”筛选 | 通过 |
 
 ## 6. 验收标准对照
 
@@ -81,7 +105,7 @@ CTest: reader Passed；最终 main 全量 7/7 通过
 | --- | --- |
 | 中文和英文分别搜索同一本书，并用作者中英文名检索 | 自动化覆盖中文检索与唯一英文书目的书名/作者检索；最终千册真实数据四种输入的人工实测见第 9 节 |
 | 核对馆藏量、可借量和借还状态 | 检索用例 + `borrowRefreshesBothPages`、`returnUpdatesStatusAndRestoresStock` + 第 9 节真实数据核对 |
-| 无结果有提示 | `emptyResultIsOk`、`emptyKeywordShowsHint` + 第 9 节真实数据无结果验证 |
+| 无结果有提示 | `emptyResultIsOk`、`searchSupportsCategoryAvailabilityAndPaging` + 第 9 节真实数据无结果验证 |
 | 无库存提示与按钮状态 | `borrowRejectsNoStock`、`noStockRowDisablesBorrowButton` + 第 9 节 DEMO-002 界面验证 |
 | 重复借同一本书被拒 | `borrowRejectsDuplicateBorrow` + 第 9 节读者甲重复借 DEMO-001 的弹窗与库存核对 |
 | 重复归还被拒 | `returnRejectsAlreadyReturned` + 第 9 节已归还记录禁用按钮 |

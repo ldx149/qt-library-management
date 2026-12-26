@@ -76,8 +76,17 @@ ReaderServiceAdapter::searchBooks(const lib::UserSession &session, const QString
     QList<lib::BookInfo> books;
     books.reserve(result.books.size());
     for (const BookRecord &book : result.books) {
-        books.append(lib::BookInfo{book.id, book.code, book.title, book.author,
-                                  book.totalCount, book.availableCount, book.isActive});
+        lib::BookInfo info;
+        info.id = book.id;
+        info.code = book.code;
+        info.title = book.title;
+        info.author = book.author;
+        info.totalCount = book.totalCount;
+        info.availableCount = book.availableCount;
+        info.isActive = book.isActive;
+        info.categoryId = book.categoryId;
+        info.categoryName = book.categoryName;
+        books.append(info);
     }
     return lib::Result<QList<lib::BookInfo>>::success(std::move(books));
 }
@@ -102,11 +111,17 @@ lib::Result<QList<lib::LoanInfo>> ReaderServiceAdapter::listLoans(const lib::Use
     QList<lib::LoanInfo> loans;
     loans.reserve(result.loans.size());
     for (const LoanRecord &loan : result.loans) {
-        loans.append(lib::LoanInfo{
-            loan.id, loan.bookId, loan.bookCode, loan.bookTitle,
-            QDateTime::fromString(loan.borrowedAt, Qt::ISODate).toLocalTime(),
-            QDateTime::fromString(loan.returnedAt, Qt::ISODate).toLocalTime()
-        });
+        lib::LoanInfo info;
+        info.id = loan.id;
+        info.bookId = loan.bookId;
+        info.bookCode = loan.bookCode;
+        info.bookTitle = loan.bookTitle;
+        info.borrowedAt = QDateTime::fromString(loan.borrowedAt, Qt::ISODate).toLocalTime();
+        info.returnedAt = QDateTime::fromString(loan.returnedAt, Qt::ISODate).toLocalTime();
+        info.dueAt = QDateTime::fromString(loan.dueAt, Qt::ISODate).toLocalTime();
+        info.isOverdue = loan.isOverdue;
+        info.overdueDays = loan.overdueDays;
+        loans.append(info);
     }
     return lib::Result<QList<lib::LoanInfo>>::success(std::move(loans));
 }

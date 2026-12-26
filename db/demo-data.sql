@@ -4,6 +4,13 @@ PRAGMA foreign_keys = ON;
 
 BEGIN IMMEDIATE;
 
+INSERT OR IGNORE INTO categories (id, name) VALUES
+    (2, '武侠'),
+    (3, '世界名著'),
+    (4, '科幻文学'),
+    (5, '文学'),
+    (6, '历史');
+
 INSERT OR ROLLBACK INTO users
     (id, username, display_name, password_hash, role, is_active,
      reader_card_no, department, contact, reader_type) VALUES
@@ -12,10 +19,11 @@ INSERT OR ROLLBACK INTO users
     (3, '25334063', '梁健飞', '!demo-login-unconfigured!', 'reader', 1, '', '', '', '普通读者'),
     (4, '24322075', '廖达雄', '!demo-login-unconfigured!', 'admin', 1, '', '', '', '普通读者');
 
-INSERT OR ROLLBACK INTO books (id, code, title, author, total_count, available_count, is_active) VALUES
-    (1, 'DEMO-001', '星港图书馆', '顾小舟', 2, 1, 1),
-    (2, 'DEMO-002', '松风拾页', '陆青禾', 1, 0, 1),
-    (3, 'DEMO-003', '旧城书房', '林远帆', 1, 1, 0);
+INSERT OR ROLLBACK INTO books
+    (id, code, title, author, category_id, total_count, available_count, is_active) VALUES
+    (1, 'DEMO-001', '星港图书馆', '顾小舟', 4, 2, 1, 1),
+    (2, 'DEMO-002', '松风拾页', '陆青禾', 5, 1, 0, 1),
+    (3, 'DEMO-003', '旧城书房', '林远帆', 6, 1, 1, 0);
 
 -- 补入 15 种金庸作品和 50 种世界名著。新书的可借量等于馆藏量。
 WITH catalog(code, title, author, copies) AS (VALUES
@@ -85,8 +93,12 @@ WITH catalog(code, title, author, copies) AS (VALUES
     ('CLASSIC-049', '钢铁是怎样炼成的（How the Steel Was Tempered）', '尼古拉·奥斯特洛夫斯基（Nikolai Ostrovsky）', 15),
     ('CLASSIC-050', '哈姆雷特（Hamlet）', '威廉·莎士比亚（William Shakespeare）', 15)
 )
-INSERT OR ROLLBACK INTO books (code, title, author, total_count, available_count, is_active)
-SELECT code, title, author, copies, copies, 1 FROM catalog;
+INSERT OR ROLLBACK INTO books
+    (code, title, author, category_id, total_count, available_count, is_active)
+SELECT code, title, author,
+       CASE WHEN code LIKE 'JINYONG-%' THEN 2 ELSE 3 END,
+       copies, copies, 1
+FROM catalog;
 
 INSERT OR ROLLBACK INTO loans
     (id, book_id, reader_id, borrowed_at, due_at, returned_at,

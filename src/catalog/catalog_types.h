@@ -14,6 +14,8 @@ struct BookRecord {
     int totalCount = 0;     // 馆藏总量
     int availableCount = 0; // 可借数量
     bool isActive = true;   // 是否在架
+    int categoryId = 1;
+    QString categoryName = QStringLiteral("未分类");
 
     int borrowedCount() const { return totalCount - availableCount; }
 };
