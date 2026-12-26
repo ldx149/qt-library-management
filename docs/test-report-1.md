@@ -2,7 +2,7 @@
 
 日期：2026-12-21　|　分支：`feature/1-catalog-stats`（已 rebase 到含 PR #10 千册数据的基线）　|　模块：`src/catalog/`
 
-> 本文第 1–6 节保留作者开发环境（Qt 6.12.0）中的原始返工验收记录；其中“最终回归”是 2026-12-21 `93860a8` 的历史 7 组结果。最新应用集成基线 `2a9969e` 在 Windows 11 + Qt 6.9.3 Release 重建后为 10 组 CTest、90 条 Qt Test 记录全部通过；`bcbad2d` 回归包的真实管理员验收保留为历史证据，最新包完成了读者注册链路真实验收，统一证据见 [最终测试记录](final-test-record.md)。
+> 本文第 1–6 节保留作者开发环境（Qt 6.12.0）中的原始返工验收记录；其中“最终回归”是 2026-12-21 `93860a8` 的历史 7 组结果。最新应用集成基线 `8c6ca49` 在 Windows 11 + Qt 6.9.3 Release 重建后为 10 组 CTest、93 条 Qt Test 记录全部通过，`catalog_service` 18 条、`catalog_ui` 13 条记录保持通过，并新增学号演示账号迁移回归。`bcbad2d` 管理员代办验收、`2a9969e` 注册链路与四账号登录均为各轮历史证据；当前最终包用真实桌面逐一核对张永昌、廖达雄两位管理员和洪祥、梁健飞两位读者，详见 [最终测试记录](final-test-record.md)。
 
 ## 1. 环境
 
@@ -194,4 +194,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build-local.ps1 -Run
 `circulation_rollback`、`admin_circulation` 通过，`library_integration` / `demo_catalog` 因开发沙箱临时目录
 ACL 限制失败（与代码无关，见第 8 节第 7 条）。
 
-后续交付说明（2026-12-26）：上面的第 10 节和 `images/admin-circulation.png` 是作者阶段 Qt 6.12.0 的原始记录，保留不改。该页面与三号分支合并到 `main` `bcbad2d` 后，已在该基线的 Windows 11 + Qt 6.9.3 Release 包（现为历史回归包）用真实桌面核对管理员代借、代还、库存/列表刷新、SQLite 到期与审计字段并留存三张整窗截图，详见 [最终测试记录](final-test-record.md) 第 5.1 节。随后四号账号扩展合入，当前应用基线 `2a9969e` 重新构建为 CTest 10/10、90 条记录通过，最新包的真实桌面验收和全部证据见同一记录第 2、4 节。
+后续交付说明（2026-12-26）：上面的第 10 节和 `images/admin-circulation.png` 是作者阶段 Qt 6.12.0 的原始记录，保留不改。该页面与三号分支合并到 `main` `bcbad2d` 后，已在当时 Windows 11 + Qt 6.9.3 Release 包用真实桌面核对管理员代借、代还、库存/列表刷新、SQLite 到期与审计字段并留存三张整窗截图。随后四号账号扩展合入 `2a9969e`；当前 `8c6ca49` 将默认演示身份改为四个学号账号并保留全部既有功能，重新构建为 CTest 10/10、93 条 Qt Test 记录通过。`8c6ca49` 最终 ZIP 的真实桌面验收、迁移回归和全部证据见 [当前最终测试记录](final-test-record.md)；`bcbad2d` 与 `2a9969e` 的界面记录已分别归档于该页历史索引与 [2a9969e 归档报告](final-test-record-2a9969e.md)。

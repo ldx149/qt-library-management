@@ -2,10 +2,10 @@
 
 - 作者阶段日期：2026-12-24
 - 分支：`feat/accounts-registration-profile`，基线 `9d525e8`（PR #17 合并后的 `main`）
-- 最终集成验证：2026-12-26，应用集成基线 `2a9969e`（已合入 `main`）
+- 阶段集成验证（历史归档）：2026-12-26，应用集成基线 `2a9969e`（已合入 `main`）；最新学号演示账号口径见文首更新说明与[最终测试记录](final-test-record.md)
 - 范围：登录页注册/忘记密码入口、读者自助注册与图形验证码、管理员读者资料扩展、旧账号库迁移、界面对象名与测试。
 - 作者阶段结论：标准 Release 构建成功，CTest **8/8 通过**，Qt Test 共 **73 条记录通过（0 失败、0 跳过）**；真实主程序 `--demo --database <临时文件>` 离屏启动 3 秒保持运行并生成 40,960 字节演示库。
-- **最终集成复验（2026-12-26）**：账号扩展与三号分支、管理员借还办理合并后，在 Windows 11 + Qt 6.9.3 Release 重新构建，CTest **10/10 通过**，Qt Test 共 **90 条记录通过**；其中 `accounts` 7 条、`accounts_ui` 6 条（含新增旧库备份恢复回归）。解压后的真实最新 Windows 包完成新读者注册、登录、管理员读者列表与 SQLite 核对，统一数据见 [最终测试记录](final-test-record.md)。
+- **阶段集成复验（`2a9969e`，现已归档）**：账号扩展与三号分支、管理员借还办理合并后，在 Windows 11 + Qt 6.9.3 Release 重新构建，CTest **10/10 通过**，Qt Test 共 **90 条记录通过**；其中 `accounts` 7 条、`accounts_ui` 6 条（含新增旧库备份恢复回归）。当时解压后的真实 Windows 包完成新读者注册、登录、管理员读者列表与 SQLite 核对，详见 [2a9969e 最终测试记录](final-test-record-2a9969e.md)。其后 `8c6ca49` 把默认演示身份改为四个学号账号并保留账号扩展；最新重建、回归和四账号真实验收见 [当前最终测试记录](final-test-record.md)。
 
 ## 1. 验证环境
 
@@ -108,4 +108,4 @@ Total Test time (real) = 3.16 sec
 - 图形验证码是桌面端进程内挑战，用于提升普通注册表单的填写质量，不等同于服务端防自动化攻击；程序没有账号锁定或频率限制，也不保存“记住我/免密登录”（现有预览中的“下次免密登录”未实现，不在补全要求的五项内）。
 - “忘记密码 / 账号问题”只提供联系图书馆服务台的提示，不修改密码、不泄露账号是否存在。
 - 本轮自动化验证在离屏 Qt 平台完成；没有在实体桌面上人工点击，也没有形成带系统标题栏的新整窗截图。
-- **发布状态更新（2026-12-26）**：作者阶段最后一条待办已关闭。账号扩展已合入 `main` 应用基线 `2a9969e`，最新 `qt-library-management-windows.zip` 为 **28,713,811 字节**、SHA256 `F60340204D224F3FAE24D3BD098279F1F9B32A7CD83D33F32A881DD7DE75C6BD`，`VERSION.txt` 为 `2a9969e`、Qt 6.9.3、Release、Windows x64。真实桌面整窗验收证据为 [最新登录页](images/accounts-release-01-login.png)、[注册页](images/accounts-release-02-register.png)、[填写并待提交](images/accounts-release-03-register-filled.png)、[注册成功](images/accounts-release-04-register-success.png)、[新读者主窗口](images/accounts-release-05-registered-reader.png)、[管理员读者列表](images/accounts-release-06-admin-reader-list.png)。旧 `93860a8` 包和 `bcbad2d` 回归包均为历史，不包含本扩展；最终口径以 [最终测试记录](final-test-record.md) 与 [Windows 打包验收](windows-packaging.md) 为准。
+- **阶段发布状态（`2a9969e`，学号账号重构前，现已归档）**：作者阶段最后一条待办已关闭，账号扩展当时已合入应用基线 `2a9969e`。该历史包为 **28,713,811 字节**、SHA256 `F60340204D224F3FAE24D3BD098279F1F9B32A7CD83D33F32A881DD7DE75C6BD`，`VERSION.txt` 为 `2a9969e`、Qt 6.9.3、Release、Windows x64。当时真实桌面整窗验收证据为 [历史登录页](images/accounts-release-01-login.png)、[历史注册页](images/accounts-release-02-register.png)、[历史填写待提交](images/accounts-release-03-register-filled.png)、[历史注册成功](images/accounts-release-04-register-success.png)、[历史新读者主窗口](images/accounts-release-05-registered-reader.png)、[历史管理员读者列表](images/accounts-release-06-admin-reader-list.png)。它们证明当时账号扩展的注册链路，旧 `demo-admin` 等默认身份不再用于最新演示库。旧 `93860a8`、`bcbad2d` 与 `2a9969e` 均只作历史；当前发布口径是 `8c6ca49`、ZIP **28,715,392 字节**、SHA256 `376381EB5811C4B146596BF6A7D4A3C2726DF66D56FABE56FD417D421F8630B1`，以 [最终测试记录](final-test-record.md) 与 [Windows 打包验收](windows-packaging.md) 为准。

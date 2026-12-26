@@ -2,7 +2,9 @@
 
 当前四号模块的界面截图由 `tests/accounts/tst_accounts_ui.cpp` 创建真实控件、加载生产样式表后用 Qt 离屏渲染生成（`QT_QPA_PLATFORM=offscreen`、`QT_QPA_FONTDIR=C:/Windows/Fonts`、`ACCOUNTS_SCREENSHOT_DIR=<目录>`）。因此图片是实际控件的渲染结果，但没有 Windows 原生标题栏；真实桌面窗口操作仍以 Qt Creator 运行或 CTest 的界面交互用例为准。
 
-**最终集成包（`2a9969e`，2026-12-26）**另有一组从真实桌面抓取的整窗截图，带系统标题栏，存于 `docs/images/`：[新包登录页](../images/accounts-release-01-login.png)、[注册卡片](../images/accounts-release-02-register.png)、[已填写表单](../images/accounts-release-03-register-filled.png)、[注册成功反馈](../images/accounts-release-04-register-success.png)、[新读者登录后的主窗口](../images/accounts-release-05-registered-reader.png)、[管理员读者列表](../images/accounts-release-06-admin-reader-list.png)。它们用于证明最新 Windows 包的实际注册和登录链路；下面不带标题栏的图片仍是作者阶段控件级证据，并保留原样。逐项操作与 SQLite 核对见 [最终测试记录第 4 节](../final-test-record.md)。
+**最新学号演示账号包（`8c6ca49`，2026-12-26）**另有一组从真实桌面抓取的整窗截图，带系统标题栏，存于 `docs/images/`：张永昌管理员的[馆员工作台与两位读者](../images/demo-accounts-8c6ca49-admin-zhang.png)、廖达雄管理员的[馆员工作台与两位读者](../images/demo-accounts-8c6ca49-admin-liao.png)、洪祥的[读者服务主窗口](../images/demo-accounts-8c6ca49-reader-hong.png)、梁健飞的[读者服务主窗口](../images/demo-accounts-8c6ca49-reader-liang.png)。它们由最终 Windows ZIP 解压运行后逐一登录并以新数据库核对，姓名、角色和分流见 [当前最终测试记录第 4 节](../final-test-record.md)。
+
+**历史集成包（`2a9969e`，2026-12-26，学号账号重构前）**的整窗截图存档为 [登录页](../images/accounts-release-01-login.png)、[注册卡片](../images/accounts-release-02-register.png)、[已填写表单](../images/accounts-release-03-register-filled.png)、[注册成功反馈](../images/accounts-release-04-register-success.png)、[新读者登录后的主窗口](../images/accounts-release-05-registered-reader.png)、[管理员读者列表](../images/accounts-release-06-admin-reader-list.png)。它们用于证明该历史包的实际注册和登录链路，其中旧演示身份已不用于当前演示库，详见 [2a9969e 归档报告](../final-test-record-2a9969e.md)。下面不带标题栏的图片仍是作者阶段控件级证据，并保留原样。
 
 | 文件 | 内容 |
 | --- | --- |
