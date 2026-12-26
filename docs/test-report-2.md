@@ -2,6 +2,8 @@
 
 日期：2026-12-21　|　模块：`src/reader/`　|　最终收口基线：`main` `93860a8`
 
+> 历史口径（2026-12-21）：本文的构建结果与读者端真实交付包验收属于 `93860a8`；最新 `main` `bcbad2d` 已重建并通过 9 组 CTest，新 Windows 包的管理员借还验收及最新统一记录见 [最终测试记录](final-test-record.md)。
+
 ## 1. 环境与验证阶段
 
 | 项目 | 最终收口验证（本报告主结果） | 作者返工阶段 |
@@ -150,3 +152,5 @@ CTest: reader Passed；最终 main 全量 7/7 通过
 ![归还后查书页：CLASSIC-026 馆藏 15 / 可借 15 已恢复，共 1 条其中 1 本可借](images/reader-stock-restored.png)
 
 ![读者乙的我的借阅：只显示本人的 DEMO-002 一条未归还记录](images/reader-b-loans-isolated.png)
+
+交付口径说明（2026-12-26）：第 9–10 节的真实读者验收和 `reader-*.png` 截图属于 `93860a8` 历史交付包，保留作读者端全流程证据，不描述为最新 `bcbad2d` 新包的手工复测。最新 `main` 已重新构建并通过 CTest 9/9，新 Windows 包完成管理员借还办理的真实验收；统一记录见 [最终测试记录](final-test-record.md)。

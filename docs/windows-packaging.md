@@ -98,7 +98,7 @@ VERSION.txt
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\test-windows-package.ps1
 ```
 
-## 最终 main 回归验收（收口）
+## 2026-12-21 历史 main 回归验收（93860a8）
 
 - 日期：2026-12-21
 - 执行人 / 验证者：DeepSeek Harness（AI 助手按用户“收口”要求运行并核对日志与产物）
@@ -114,6 +114,19 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\test-windows-packa
 
 上述回归仍是在当前本机完成的构建、精简 `PATH` 的隔离启动和真实窗口操作；不能替代下面第二台实体电脑的人工验收。
 
+## 最新 main 回归验收（2026-12-26，bcbad2d）
+
+- 日期：2026-12-26。
+- 执行人 / 验证者：DeepSeek Harness（AI 助手按用户“更新提交资料和 Windows 安装包”的要求运行并核对日志、哈希和界面）。
+- 应用测试对象：最新 `main` 的 `bcbad2de2675b1c54b23f1345b004e0b68ce05eb`，包含三号分支的到期、超期、统计、迁移与管理员借还办理。
+- 环境：Windows 11 Home China x64，10.0.26300；Qt 6.9.3 `mingw_64`；MinGW GCC 13.1.0；CMake 4.3.1-msvc1 + Ninja 1.13.2；Windows PowerShell 5.1。
+- 构建与测试：Release 重新配置并构建成功，CTest **9/9 全部通过**，83 条 Qt Test 记录（含钩子）通过，`Total Test time (real) = 4.31 sec`。逐组结果见 [最终测试记录](final-test-record.md)。
+- 打包：`windeployqt` 部署完成，独立临时目录精简 `PATH` 烟雾测试与 ZIP 生成成功。仅见非致命的 `dxcompiler.dll` / `dxil.dll` 未找到提示，不阻止启动。
+- 交付压缩包：`dist/qt-library-management-windows.zip`，**28,682,034 字节**，SHA256 `3FA1F3E4604100D00E6C2B7C4149B115389361B569168830B44AE827CA8CBBCA`。
+- 解压目录 32 个文件、68,144,764 字节；`qt-library-management.exe` 3,639,373 字节，SHA256 `59B90A724C2FD58FD8F075DC6F6271989D9886DECFD8978381A33C9468C7181C`。`VERSION.txt` 记录 `Git commit: bcbad2d`、`Qt version: 6.9.3`、Release、Windows x64。
+- 隔离烟雾测试：`Result: Passed`；演示模式打开“登录 - 图书管理系统”，创建 49,152 字节演示库；正常模式显示“创建初始管理员”，自动完成初始管理员创建、登录并创建 40,960 字节正常库。
+- 最新包真实界面验收：把新 ZIP 解压到独立目录，以 `--demo` 和全新验收库启动，由 `demo-admin` 在“借还办理”为演示读者甲代借 `CLASSIC-026`：界面可借 15→14，新增未还记录 4，状态提示“已办理借出”；随后在确认框确认归还：可借 14→15，记录 4 从未还列表移除，状态提示“已办理归还”。SQLite 核对 `due_at` 恰为借出后 30 天，借出/归还分别写入 `operator_id=borrowed_by=1`、`return_operator_id=returned_by=1`，库存与记录一致。逐项值、时间和三张新包整窗截图见 [最终测试记录第 4 节](final-test-record.md)。这次真实界面验收只覆盖新增管理员链路；读者端历史验收仍属于旧 `93860a8` 包。
+
 ## 第二台电脑人工验收
 
 以下项目需要把 ZIP 复制到另一台干净的 Windows 10/11 x64 电脑后勾选：
@@ -128,4 +141,4 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\test-windows-packa
 
 本机隔离测试和本机真实界面验收不能替代第二台实体电脑验收，因此这一组保持待人工完成；issue #9 应在拿到第二台电脑的实际验收记录后再关闭。
 
-前面“返工分支本机验收记录”中的 30,029,477 字节 ZIP（SHA256 `A602...`）是作者阶段四号返工分支的复测包，仅作历史记录。收口时已按上述“最终 main 回归验收”从最终 `main` 重新构建，包内 `VERSION.txt` 的提交号与最终 ZIP 的 SHA256 均已更新为最终值；第二台电脑应使用最终提交资料中的这个包验收。
+前面“返工分支本机验收记录”中的 30,029,477 字节 ZIP（SHA256 `A602...`）是作者阶段四号返工分支的复测包；“2026-12-21 历史 main 回归验收”的 28,639,829 字节 ZIP 是 `93860a8` 收口时的历史包，两者均只作历史记录。最新提交资料应使用本节“最新 main 回归验收（2026-12-26，bcbad2d）”的 28,682,034 字节 ZIP 和第二台电脑清单；第二台电脑尚未验收，7 项均保持未勾选。

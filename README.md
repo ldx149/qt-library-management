@@ -17,18 +17,19 @@
 
 - 1 号：图书列表、搜索、新增、编辑、下架和全馆借阅记录页，测试报告列出的 27 个业务用例通过（Qt Test Totals 共 31 条，含 4 个生命周期钩子）。接口见 [interface-catalog.md](docs/interface-catalog.md)。
 - 2 号：读者查书、借阅、归还和我的借阅页面；`tests/tst_reader.cpp` 17 个用例覆盖中英文检索、无库存、重复借还、越权归还、读者间隔离与两页刷新。接口见 [interface-reader.md](docs/interface-reader.md)，测试记录见 [test-report-2.md](docs/test-report-2.md)。
-- 3 号：SQLite 建表脚本、演示数据、借还事务和借阅记录查询。见 [数据库与借阅接口](docs/database-contract.md)。
+- 3 号：SQLite 建表脚本、演示数据、借还事务和借阅记录查询；三号分支补齐 30 天应还时间、超期查询、借阅统计和旧库备份迁移，并在合并后保留管理员代办审计。见 [数据库与借阅接口](docs/database-contract.md)。
 - 4 号：登录、PBKDF2-SHA256 密码哈希、角色分流、管理员读者管理、SQLite 账号仓储适配和账号测试。
+- 集成交付：管理员端新增「借还办理」，可代读者借出、归还并记录经办管理员；库存、未还列表和读者记录同步更新。三号分支与管理员借还办理已合并到 `main` `bcbad2d`，解决了重复的借还记录实现，并补齐旧库应还时间和管理员代办审计字段的迁移。
 
 四号模块接口见 [accounts-interface.md](docs/accounts-interface.md)，界面截图见 [docs/screenshots](docs/screenshots)。
 
-最终 `main` 上的标准构建、7 组 CTest、各模块报告和最终交付包真实验收统一汇总在 [最终测试记录](docs/final-test-record.md)。
+最新 `main` `bcbad2d` 已用 Windows 11 + Qt 6.9.3 Release 重新构建，CTest **9 组全部通过**，83 条 Qt Test 记录（含生命周期钩子）无失败；新 Windows 包通过隔离烟雾测试，并用解压后的真实交付包完成管理员代借、代还、库存恢复与 SQLite 审计核对。环境、逐组结果、截图和历史口径见 [最终测试记录](docs/final-test-record.md) 与 [Windows 打包与启动验收](docs/windows-packaging.md)。
 
 注册、验证码和勾选后的免密自动登录属于后续范围扩展，目前只有界面预览和接口方案，见 [PR_DESCRIPTION.md](PR_DESCRIPTION.md)。
 
 ## 构建
 
-完整工程（含 7 组测试）使用 Qt Creator 打开 `CMakeLists.txt`，选择 Qt 6 Kit 后构建。命令行示例（按本机 Qt 安装位置调整 `CMAKE_PREFIX_PATH`）：
+完整工程（含 9 组测试）使用 Qt Creator 打开 `CMakeLists.txt`，选择 Qt 6 Kit 后构建。命令行示例（按本机 Qt 安装位置调整 `CMAKE_PREFIX_PATH`）：
 
 ```powershell
 cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=C:/Qt/6.9.3/mingw_64
